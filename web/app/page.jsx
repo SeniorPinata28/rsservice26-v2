@@ -1,3 +1,4 @@
+import ContactPhone from '../components/ContactPhone';
 import Header from '../components/Header';
 import Footer from '../components/Footer';
 import Link from 'next/link';
@@ -26,7 +27,7 @@ export default function Home(){
     </section>
 
     <section className="cityStrip pageShell" aria-label="Адреса автосервисов">
-      {[['Ставрополь','просп. Кулакова, 18Д','+7 (962) 453-72-97','+79624537297'],['Пятигорск','ул. Фабричная, 32','+7 (934) 041-60-60','+79340416060']].map(([city,address,phone,tel])=><div className="cityItem" key={city}><span className="locationIcon">→</span><Link href="/contact"><b>{city}</b><span>{address}</span></Link><a className="cityPhone" href={`tel:${tel}`}>{phone}</a></div>)}
+      {[['Ставрополь','просп. Кулакова, 18Д','+7 (962) 453-72-97','+79624537297'],['Пятигорск','ул. Фабричная, 32','+7 (934) 041-60-60','+79340416060']].map(([city,address,phone,tel])=><div className="cityItem" key={city}><span className="locationIcon">→</span><Link href="/contact"><b>{city}</b><span>{address}</span></Link><ContactPhone className="cityPhone" city={city} phone={tel} number={phone}/></div>)}
     </section>
     <section className="signatureServices pageShell"><div className="signatureHeading"><div><span className="eyebrow">ТОЧНОСТЬ В КАЖДОЙ ДЕТАЛИ</span><h2>Сервис, которому<br/>доверяют автомобиль<span>.</span></h2></div><Link className="heroSecondary" href="/services">Все услуги и цены <span>→</span></Link></div><div className="signatureGrid">{featuredServices.map((service,i)=><Link href="/services" className="signatureCard" key={service.name}><div className="serviceArt"><Image src={`/brand/service-${serviceImages[i]}.webp`} alt={service.name} width={512} height={512} sizes="(max-width: 640px) 45vw, (max-width: 900px) 45vw, 400px"/><span className="serviceNumber">0{i+1}</span></div><h3>{service.name}</h3><p>{service.description}</p><div className="serviceCardBottom"><b>{service.price}</b><span aria-hidden="true">→</span></div></Link>)}</div></section>
 

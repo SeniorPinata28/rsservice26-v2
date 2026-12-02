@@ -1,6 +1,7 @@
 import './globals.css'
 import './design-system.css'
 import './brand-refinement.css'
+import './contact-phone.css'
 export const metadata={
   metadataBase:new URL('https://www.rsservice26.ru'),
   title:{default:'RSService26 — мультибрендовый автосервис в Ставрополе и Пятигорске',template:'%s | RSService26'},
