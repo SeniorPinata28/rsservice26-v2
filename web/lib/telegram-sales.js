@@ -7,8 +7,9 @@ import {answerCommonQuestion, faqAnswer, faqMenu} from './telegram-faq.js';
 import {customerAdvice} from './sales-ai.js';
 import {extractPhone,detectCity,loadSession,saveSession,nextField,questions} from './telegram-sales-store.js';
 import {SITE,menu,contacts,send,telegramCall,notifyLead,leadActions} from './telegram-transport.js';
+import {alertManager,openHandoff,relayCustomerMessage} from './telegram-handoff.js';
 const onlyDigits=s=>String(s||'').replace(/[^а-яa-z0-9]/gi,'').toLowerCase();
-const greeting='Здравствуйте! Я онлайн-помощник RS Service 26. Помогу с ремонтом, обслуживанием или подбором запчастей для автомобиля любой марки.\n\nЧто нужно сделать с автомобилем?';
+const greeting='Здравствуйте! Я онлайн-помощник RS Service 26. Помогу с ремонтом, обслуживанием или подбором запчастей. При необходимости к диалогу подключится менеджер.\n\nЧто нужно сделать с автомобилем?';
 const emptyKeyboard={inline_keyboard:[]};
 const managerKeyboard={inline_keyboard:[[{text:'Связаться с менеджером',callback_data:'c:manager'}]]};
 const startKeyboard={inline_keyboard:[...menu.inline_keyboard,...managerKeyboard.inline_keyboard]};
@@ -21,11 +22,30 @@ export async function customerUpdate(update){
  if(chat?.type!=='private'||String(chat.id)!==String(from?.id)||from?.is_bot)return;
  let session=await loadSession(chat.id);
  const callback=update.callback_query?.data||'';
+ async function deliverReply(text,markup){
+  if(!session.handoffId||session.handoffMessageId||session.leadId)return send(chat.id,text,markup);
+  if(session.lastCustomerReplyUpdate!==update.update_id){
+   await send(chat.id,text,markup);
+   session.lastCustomerReplyUpdate=update.update_id;
+   await saveSession(chat.id,session);
+  }
+  await alertManager(chat.id,session);
+ }
  async function respond(text,markup=menu){
   session.lastUpdate=update.update_id;session.lastReply=text;session.lastMarkup=markup;
-  await saveSession(chat.id,session);return send(chat.id,text,markup);
+  await saveSession(chat.id,session);
+  return deliverReply(text,markup);
  }
- if(session.lastUpdate===update.update_id&&session.lastReply)return send(chat.id,session.lastReply,session.lastMarkup||menu);
+ if(session.lastUpdate===update.update_id&&session.lastReply){
+  return deliverReply(session.lastReply,session.lastMarkup||menu);
+ }
+ if(session.handoffOwner&&!callback.startsWith('c:submit:')){
+  if(session.lastRelayedUpdate===update.update_id)return;
+  await relayCustomerMessage(session,update);
+  session.lastRelayedUpdate=update.update_id;
+  await saveSession(chat.id,session);
+  return;
+ }
  if(callback==='faq')return respond('Частые вопросы',faqMenu);
  if(callback.startsWith('faq:')){
   const answer=faqAnswer(callback.slice(4));
@@ -103,7 +123,10 @@ export async function customerUpdate(update){
   return respond('Дополнение сохранено к вашей заявке. Менеджер увидит его.');
  }
  const commonAnswer=!session.pending&&!extractPhone(text)?answerCommonQuestion(text):'';
- if(commonAnswer&&!wantsManager)return respond(commonAnswer,managerKeyboard);
+ if(commonAnswer&&!wantsManager){
+  if(carRequest.test(text)&&/сколько (?:стоит|будет стоить)|стоимость|как .*записаться|в наличии|есть ли .*запчаст/i.test(text))openHandoff(session,text);
+  return respond(commonAnswer,managerKeyboard);
+ }
  const contact=update.message?.contact;
  if(contact&&String(contact.user_id)!==String(from.id))return respond('Отправьте свой номер телефона текстом или поделитесь собственным контактом.');
  const input=wantsManager?'Клиент просит связаться с менеджером':text||(contact?'Мой номер телефона':'');
@@ -133,6 +156,7 @@ export async function customerUpdate(update){
   if(['booking','parts','question'].includes(data.intent))session.intent=data.intent;
   if(services.some(s=>s.name===data.service))session.service=data.service;
  }
+ if(session.hasNeed)openHandoff(session,wantsManager?input:session.history.find(message=>message.role==='user')?.text||input);
  session.pending=nextField(session);
  if(!session.pending){
   session.draftId=randomUUID();

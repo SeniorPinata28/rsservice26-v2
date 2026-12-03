@@ -6,14 +6,17 @@ const {POST}=await import('../app/api/telegram/webhook/route.js');
 assert.equal(extractPhone('+7 (962) 453-72-97, нужен ремонт'),'79624537297');
 assert.equal(extractPhone('8 934 041 60 60, вопрос'),'79340416060');
 assert.equal(extractPhone('VIN XTA12379624537297'),'');assert.equal(extractPhone('Артикул 28113-1R100'),'');
-let calls=[];const sessions=new Map();const slots=[];let lead=null;let managerDeliveryFails=false;let administrator=false;let draft=null;const original=global.fetch;
+let calls=[];const sessions=new Map();const slots=[];let lead=null;let managerDeliveryFails=false;let administrator=false;let draft=null;let telegramMessageId=0;const original=global.fetch;
 function response(data){return {ok:true,text:async()=>JSON.stringify(data)}}
 global.fetch=async(url,opts={})=>{
  const body=opts.body?JSON.parse(opts.body):null;calls.push({url,body,method:opts.method});
  if(url.startsWith('https://database.test')){
   if(url.includes('/telegram_sales_sessions')){
    if(opts.method==='POST'){sessions.set(body[0].chat_id,structuredClone(body[0]));return response([])}
-   const id=new URL(url).searchParams.get('chat_id')?.slice(3);return response(sessions.has(id)?[sessions.get(id)]:[]);
+   const filter=new URL(url).searchParams;
+   const id=filter.get('chat_id')?.slice(3);
+   const match=id?sessions.get(id):[...sessions.values()].find(row=>['handoffId','handoffMessageId'].some(field=>filter.get('data->>'+field)==='eq.'+row.data[field]));
+   return response(match?[structuredClone(match)]:[]);
   }
   if(url.includes('/telegram_ai_calls')){
    if(opts.method==='POST'){const row=body[0];if(slots.some(r=>r.request_key===row.request_key||(r.day===row.day&&r.global_slot===row.global_slot)||(r.day===row.day&&r.chat_id===row.chat_id&&r.client_slot===row.client_slot)))return {ok:false,status:409,text:async()=>JSON.stringify({error:'conflict'})};slots.push(row);return response([])}
@@ -27,7 +30,7 @@ global.fetch=async(url,opts={})=>{
   return response([]);
  }
  if(managerDeliveryFails&&url.endsWith('/sendMessage')&&body.chat_id==='-100123')return {ok:false,json:async()=>({ok:false})};
- return {ok:true,json:async()=>({ok:true,result:url.endsWith('/getChatAdministrators')?(administrator?[{user:{id:123456},status:'administrator'},{user:{id:999999},status:'administrator'}]:[]):{}})};
+ return {ok:true,json:async()=>({ok:true,result:url.endsWith('/getChatAdministrators')?(administrator?[{user:{id:123456},status:'administrator'},{user:{id:999999},status:'administrator'}]:[]):{message_id:++telegramMessageId}})};
 };
 const message=(id,text)=>({update_id:id,message:{chat:{id:123456,type:'private'},from:{id:123456,first_name:'Тест'},text}});
 const authorized=update=>POST(new Request('https://example.test/api/telegram/webhook',{method:'POST',headers:{'x-telegram-bot-api-secret-token':'test-hook-secret'},body:JSON.stringify(update)}));
@@ -43,9 +46,13 @@ assert.equal(sessions.get('123456').data.pending,undefined);
 assert.equal(lead,null);
 assert.equal((await authorized(message(2,'Нужна замена масла'))).status,200);assert.equal(lead,null,'conversation must not create a lead before consent');
 assert.deepEqual(reply().reply_markup.inline_keyboard.flat().map(button=>button.text),['Связаться с менеджером']);
+const earlyAlerts=()=>calls.filter(call=>call.body?.chat_id==='-100123'&&call.body?.text?.startsWith('Новое обращение в Telegram'));
+assert.equal(earlyAlerts().length,1,'manager must see the enquiry before confirmation');
+assert.match(earlyAlerts()[0].body.text,/замена масла/);
 assert.equal((await authorized(message(3,'Пятигорск'))).status,200);
 assert.equal((await authorized(message(4,'Toyota Camry 2018'))).status,200);
 assert.equal((await authorized(message(5,'+7 962 453-72-97'))).status,200);
+assert.equal(earlyAlerts().length,1,'subsequent messages must not create extra early alerts');
 const clientDraft=sessions.get('123456').data.draftId;assert.ok(clientDraft);assert.equal(lead,null);
 const submit={update_id:6,callback_query:{id:'callback-1',from:{id:123456},message:{chat:{id:123456,type:'private'}},data:'c:submit:'+clientDraft}};
 const attempts=()=>calls.filter(c=>c.url.endsWith('/sendMessage')&&c.body?.chat_id==='-100123'&&c.body.text.includes('RS-TEST'));
@@ -92,4 +99,32 @@ const callbackDraft=sessions.get('123456').data.draftId;
 assert.equal((await authorized({...submit,update_id:107,callback_query:{...submit.callback_query,id:'manager-consent',data:'c:submit:'+callbackDraft}})).status,200);
 assert.equal(lead.type,'general_callback');
 assert.ok(lead.telegram_manager_notified_at);
-global.fetch=original;console.log('Telegram sales checks passed: clarification, direct manager handoff, consent, delivery retry, duplicate confirmation, and staff access.');
+lead=null;
+await authorized(message(110,'/new'));
+managerDeliveryFails=true;
+const enquiry=message(111,'Нужен ремонт тормозов, телефон +7 962 453-72-97');
+assert.equal((await authorized(enquiry)).status,503);
+managerDeliveryFails=false;
+assert.equal((await authorized(enquiry)).status,200);
+assert.doesNotMatch(earlyAlerts().at(-1).body.text,/962/);
+const handoff=sessions.get('123456').data;
+const handoffAction=(id,actor,kind)=>({update_id:id,callback_query:{id:'handoff-'+id,from:{id:actor},message:{chat:{id:-100123,type:'supergroup'}},data:'m:'+kind+':'+handoff.handoffId}});
+await authorized(handoffAction(112,700000,'join'));
+assert.equal(sessions.get('123456').data.handoffOwner,undefined,'non-staff cannot join');
+await authorized(handoffAction(113,999999,'join'));
+assert.equal(sessions.get('123456').data.handoffOwner,'999999');
+await authorized(message(114,'Педаль стала мягкой'));
+assert.ok(calls.some(c=>c.body?.reply_parameters?.message_id===Number(handoff.handoffMessageId)&&c.body?.text?.includes('Педаль стала мягкой')));
+const groupReply=(id,actor)=>({update_id:id,message:{chat:{id:-100123,type:'supergroup'},from:{id:actor},reply_to_message:{message_id:Number(handoff.handoffMessageId)},text:'Уточните, когда это началось.'}});
+const staffReplies=()=>calls.filter(c=>String(c.body?.chat_id)==='123456'&&c.body?.text?.includes('когда это началось')).length;
+await authorized(groupReply(115,123456));
+assert.equal(staffReplies(),0,'another manager cannot send from the assigned conversation');
+await authorized(groupReply(116,999999));
+await authorized(groupReply(116,999999));
+assert.equal(staffReplies(),1);
+assert.equal(lead,null,'taking over a conversation must not confirm a CRM lead');
+await authorized(handoffAction(117,999999,'resume'));
+assert.equal(sessions.get('123456').data.handoffOwner,undefined);
+await authorized(message(118,'Пятигорск'));
+assert.match(reply().text,/марку, модель/);
+global.fetch=original;console.log('Telegram checks passed: early enquiry alert, staff takeover and return, bidirectional relay, consent, delivery retry, and duplicate protection.');

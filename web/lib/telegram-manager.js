@@ -2,6 +2,7 @@ import {db,getLead} from './db.js';
 import {managerAdvice} from './sales-ai.js';
 import {cleanText} from './validation.js';
 import {SITE,send,telegramCall,leadActions} from './telegram-transport.js';
+import {handleGroupHandoff} from './telegram-handoff.js';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const statusNames={new_contact:'Новая',in_progress:'В работе',waiting_client:'Ждём клиента',completed:'Завершена',declined:'Отказ'};
 export async function isStaff(userId){
@@ -66,6 +67,9 @@ export async function managerUpdate(update){
  const actor=update.message?.from||callback?.from;const chat=message?.chat;
  const action=callback?.data||'';
  const command=String(update.message?.text||'').split(/[\s@]/)[0].toLowerCase();
+ if((action.startsWith('m:join:')||action.startsWith('m:resume:')||update.message?.reply_to_message)
+  &&await handleGroupHandoff({chat,actor,message,action,updateId:update.update_id,isStaff}))return true;
+ if(action.startsWith('m:join:')||action.startsWith('m:resume:'))return true;
  if(!action.startsWith('m:')&&!['/manager','/sales'].includes(command))return false;
  if(!actor||actor.is_bot||message?.sender_chat||(!['private'].includes(chat?.type)&&String(chat?.id)!==String(process.env.TELEGRAM_CHAT_ID)))return true;
  if(!await isStaff(actor.id)){await send(chat.id,'Режим сотрудника доступен только администраторам рабочей группы RS Service 26.');return true;}
