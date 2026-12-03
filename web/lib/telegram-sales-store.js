@@ -11,5 +11,5 @@ export async function saveSession(chat,data){
  const now=new Date();const r=await db('telegram_sales_sessions',{method:'POST',headers:{Prefer:'resolution=merge-duplicates'},body:[{chat_id:String(chat),data,updated_at:now.toISOString(),expires_at:new Date(+now+7*86400000).toISOString()}]});
  if(!r.ok)throw new Error('Conversation save failed');
 }
-export function nextField(data){if(!data.city)return 'city';if(!data.car)return 'car';if(!data.hasNeed)return 'need';if(!data.phone)return 'phone';return '';}
+export function nextField(data){if(!data.city)return 'city';if(!data.car&&!data.managerRequested)return 'car';if(!data.hasNeed)return 'need';if(!data.phone)return 'phone';return '';}
 export const questions={city:'В каком городе вам удобнее: Ставрополь или Пятигорск?',car:'Подскажите марку, модель и год автомобиля.',need:'Какая услуга или запчасть нужна? Можно описать, что беспокоит в автомобиле.',phone:'Оставьте телефон для связи с менеджером. Заявку отправим после вашего подтверждения.'};

@@ -9,6 +9,11 @@ import {extractPhone,detectCity,loadSession,saveSession,nextField,questions} fro
 import {SITE,menu,contacts,send,telegramCall,notifyLead,leadActions} from './telegram-transport.js';
 const onlyDigits=s=>String(s||'').replace(/[^а-яa-z0-9]/gi,'').toLowerCase();
 const greeting='Здравствуйте! Я онлайн-помощник RS Service 26. Помогу с ремонтом, обслуживанием или подбором запчастей для автомобиля любой марки.\n\nЧто нужно сделать с автомобилем?';
+const emptyKeyboard={inline_keyboard:[]};
+const managerKeyboard={inline_keyboard:[[{text:'Связаться с менеджером',callback_data:'c:manager'}]]};
+const startKeyboard={inline_keyboard:[...menu.inline_keyboard,...managerKeyboard.inline_keyboard]};
+const carRequest=/запис|замен|ремонт|диагност|масл|тормоз|детал|запчаст|стуч|завод|глох|скрип|провер|почин|ошиб|обслуж|подбор|артикул|vin|кондицион|фильтр|авто|машин|двигател|коробк|акпп|подвес|колес|шин|аккумулятор|рул|теч[её]т|(?:не|плохо) едет|не тянет/i;
+const possibleInjury=/(?:хребет|позвоночник|ше[яюи]|ребр[оа]|ног[ауи]|рук[ауи])|(?:не дышит|без сознания)/i;
 export async function customerUpdate(update){
  const message=update.message||update.callback_query?.message;
  const from=update.message?.from||update.callback_query?.from;
@@ -79,10 +84,14 @@ export async function customerUpdate(update){
  }
  const text=cleanText(update.message?.text,2000);
  const command=text.split(/[\s@]/)[0].toLowerCase();
- if(callback==='new'||callback==='c:cancel'||['/new','/reset'].includes(command)){session={};return respond(greeting);}
+ if(callback==='new'||callback==='c:cancel'||['/new','/reset'].includes(command)){session={};return respond(greeting,startKeyboard);}
  if(command==='/faq'||/^\/start(?:@\w+)?\s+faq$/i.test(text))return respond('Частые вопросы',faqMenu);
- if(['/start','/menu','/help'].includes(command))return respond(greeting);
+ if(['/start','/menu','/help'].includes(command))return respond(greeting,startKeyboard);
  if(command==='/contacts')return respond(contacts);
+ const wantsManager=callback==='c:manager'||/^(?:(?:позовите|соедините|свяжите)(?: меня)? (?:с )?(?:менеджер[аом]*|оператор[аом]*)|(?:хочу (?:поговорить|связаться) )?с (?:менеджером|оператором)|(?:нужен )?(?:менеджер|оператор)|связаться с менеджером)[.!?\s]*$/i.test(text);
+ if(possibleInjury.test(text)&&!carRequest.test(text)){
+  return respond('Если речь о травме человека и нужна срочная помощь, звоните 112. Если речь об автомобиле, напишите, что именно сломалось.',emptyKeyboard);
+ }
  if(session.leadId){
   if(!text)return respond('Напишите дополнение к заявке текстом.');
   const limit=await checkRateLimit({request:new Request(SITE),scope:'telegram_followup',customKey:String(chat.id),windowSeconds:60,limit:5,failClosed:true});
@@ -94,24 +103,28 @@ export async function customerUpdate(update){
   return respond('Дополнение сохранено к вашей заявке. Менеджер увидит его.');
  }
  const commonAnswer=!session.pending&&!extractPhone(text)?answerCommonQuestion(text):'';
- if(commonAnswer)return respond(commonAnswer,faqMenu);
+ if(commonAnswer&&!wantsManager)return respond(commonAnswer,managerKeyboard);
  const contact=update.message?.contact;
  if(contact&&String(contact.user_id)!==String(from.id))return respond('Отправьте свой номер телефона текстом или поделитесь собственным контактом.');
- const input=text||(contact?'Мой номер телефона':'');
- if(!input)return respond('Расскажите текстом, какая услуга или запчасть нужна.');
+ const input=wantsManager?'Клиент просит связаться с менеджером':text||(contact?'Мой номер телефона':'');
+ if(!input)return respond('Расскажите текстом, какая услуга или запчасть нужна.',managerKeyboard);
+ if(!session.pending&&!wantsManager&&!carRequest.test(text)){
+  return respond('Уточните, пожалуйста, что случилось с автомобилем или какая запчасть нужна.',managerKeyboard);
+ }
  const limit=await checkRateLimit({request:new Request(SITE),scope:'telegram_dialogue',customKey:String(chat.id),windowSeconds:60,limit:10,failClosed:true});
  if(!limit.ok)return respond('Давайте продолжим через минуту. Для срочной связи откройте «Адреса и телефоны».');
  const previousField=session.pending;
  session.phone=extractPhone(text)||(contact?normalizeRussianPhone(contact.phone_number):'')||session.phone||'';
  session.city=detectCity(text)||session.city||'';
- if(previousField==='car'&&text.length>=4&&!extractPhone(text)&&!detectCity(text))session.car=cleanText(text,180);
+ if(previousField==='car'&&!wantsManager&&text.length>=4&&!extractPhone(text)&&!detectCity(text))session.car=cleanText(text,180);
  const meaningful=text.replace(/(?:\+7|8|7)[\s(.-]*\d(?:[\s().-]*\d){9}(?!\d)/g,'').replace(/Ставрополь|Пятигорск/gi,'').trim();
- if(!['car','city','phone'].includes(previousField)&&/запис|замен|ремонт|диагност|масл|тормоз|детал|запчаст|стуч|завод|глох|скрип|провер|почин|ошиб|обслуж|подбор|артикул|vin|кондицион|фильтр/i.test(meaningful))session.hasNeed=true;
+ if(wantsManager){session.managerRequested=true;session.hasNeed=true;}
+ if(!['car','city','phone'].includes(previousField)&&carRequest.test(meaningful))session.hasNeed=true;
  if(previousField==='need'&&meaningful.length>4)session.hasNeed=true;
  session.history=[...(session.history||[]),{role:'user',text:input}].slice(-10);
- await telegramCall('sendChatAction',{chat_id:chat.id,action:'typing'}).catch(()=>null);
- const advice=await customerAdvice({chat:chat.id,updateId:update.update_id,history:session.history,car:session.car||'',city:session.city||''});
- let explanation='Помогу уточнить детали и передать обращение в выбранный автосервис.';
+ if(!session.managerRequested)await telegramCall('sendChatAction',{chat_id:chat.id,action:'typing'}).catch(()=>null);
+ const advice=session.managerRequested?{}:await customerAdvice({chat:chat.id,updateId:update.update_id,history:session.history,car:session.car||'',city:session.city||''});
+ let explanation='';
  if(advice.ok){
   const data=advice.data||{};explanation=cleanText(data.reply,700)||explanation;
   const quoted=cleanText(data.car,180);const transcript=onlyDigits(session.history.filter(m=>m.role==='user').map(m=>m.text).join(' '));
@@ -124,10 +137,12 @@ export async function customerUpdate(update){
  if(!session.pending){
   session.draftId=randomUUID();
   const requestText=session.history.filter(m=>m.role==='user').map(m=>m.text).join('\n').slice(-1000);
-  const confirmation=`Проверьте заявку:\n${session.city}\nАвтомобиль: ${session.car}\nТелефон: +${session.phone}\n\n${requestText}\n\nПередать эти данные менеджеру для согласования стоимости и записи?`;
+  const carLine=session.car?`\nАвтомобиль: ${session.car}`:'';
+  const confirmation=`Проверьте заявку:\n${session.city}${carLine}\nТелефон: +${session.phone}\n\n${requestText}\n\nПередать эти данные менеджеру?`;
   return respond(confirmation,{inline_keyboard:[[{text:'Передать заявку менеджеру',callback_data:'c:submit:'+session.draftId}],[{text:'Начать заново',callback_data:'c:cancel'}]]});
  }
- const answer=explanation+'\n\n'+questions[session.pending];
+ const question=questions[session.pending];
+ const answer=explanation&&!explanation.includes(question)?`${explanation}\n\n${question}`:explanation||question;
  session.history=[...session.history,{role:'assistant',text:answer}].slice(-10);
- return respond(answer);
+ return respond(answer,session.managerRequested?emptyKeyboard:managerKeyboard);
 }
