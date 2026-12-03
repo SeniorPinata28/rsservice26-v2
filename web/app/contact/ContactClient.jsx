@@ -1,27 +1,94 @@
-'use client'
-import ContactPhone from '../../components/ContactPhone';
-import {useEffect,useState} from 'react'
+'use client';
 
-function detectType(text){
- const s=String(text||'').toLowerCase();
- if(s.includes('записать на установку'))return 'installation_booking';
- if(s.includes('заказать запчасть'))return 'parts_order';
- if(s.includes('подбор')||s.includes('vin'))return 'parts_selection_request';
- return 'general_callback';
+import {useEffect, useState} from 'react';
+import {branches, contactHours} from '../../lib/branch-contacts';
+
+function detectType(text) {
+  const query = text.toLowerCase();
+  if (query.includes('записать на установку')) return 'installation_booking';
+  if (query.includes('заказать запчасть')) return 'parts_order';
+  if (query.includes('подбор') || query.includes('vin')) return 'parts_selection_request';
+  return 'general_callback';
 }
 
-export default function ContactClient(){
- const [ok,setOk]=useState(false);const [error,setError]=useState('');const [draft,setDraft]=useState('');const [name,setName]=useState('');const [phone,setPhone]=useState('');
- useEffect(()=>{setDraft(sessionStorage.getItem('orderDraft')||'')},[]);
- async function submit(e){
-  e.preventDefault();setError('');
-  const text=draft||'Вопрос менеджеру';
-  const type=detectType(text);
-  try{
-   const r=await fetch('/api/leads',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type,source:'contact',name,phone,car:'',text,request_text:text})});
-   const data=await r.json().catch(()=>({ok:false,error:'Ошибка ответа сервера'}));
-   if(!data.ok){setError(data.error||'Не удалось отправить вопрос');return}
-   sessionStorage.removeItem('orderDraft');setOk(true);
-  }catch(err){setError('Не удалось отправить вопрос')}
- }
- return <><section className="hero contactHero"><span className="badge">Контакты</span><h1>Контакты RSService26</h1><p>Адреса в Ставрополе и Пятигорске, телефон и быстрый вопрос менеджеру. Для записи на сервис используйте отдельный раздел “Записаться”.</p></section><section className="section contactGrid"><aside className="card"><h2>Наши автосервисы</h2><div className="contactLocation"><b>Ставрополь</b><br/>просп. Кулакова, 18Д<br/><ContactPhone city="Ставрополь" phone="+79624537297" number="+7 (962) 453-72-97"/></div><div className="contactLocation"><b>Пятигорск</b><br/>ул. Фабричная, 32<br/><ContactPhone city="Пятигорск" phone="+79340416060" number="+7 (934) 041-60-60"/></div><p><b>График:</b><br/>ежедневно 9:00–20:00</p><div className="cardActions"><a className="btn primary" href="/booking">Записаться на сервис</a><a className="btn" href="/availability">Проверить запчасть</a><a className="btn" href="https://t.me/rsservice26_manager_bot" target="_blank" rel="noopener noreferrer">Написать в Telegram</a></div></aside><section className="card"><h2>{draft?'Отправить заявку менеджеру':'Задать вопрос менеджеру'}</h2>{error&&<p className="notice">{error}</p>}{ok?<div className="successBox"><h2>Заявка отправлена</h2><p className="muted">Менеджер получит обращение и свяжется с вами.</p><button className="btn primary" onClick={()=>{setOk(false);setDraft('');setName('');setPhone('')}}>Отправить ещё вопрос</button></div>:<form className="form" onSubmit={submit}><input className="input" required value={name} onChange={e=>setName(e.target.value)} placeholder="Имя"/><input className="input" required value={phone} onChange={e=>setPhone(e.target.value)} placeholder="Телефон"/><textarea className="input" required value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Ваш вопрос"/><button className="btn primary">Отправить заявку</button></form>}</section></section></>}
+export default function ContactClient() {
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [draft, setDraft] = useState('');
+  const [city, setCity] = useState('');
+  const [status, setStatus] = useState('idle');
+  const [error, setError] = useState('');
+
+  useEffect(() => { setDraft(sessionStorage.getItem('orderDraft') || ''); }, []);
+
+  async function submit(event) {
+    event.preventDefault();
+    if (status === 'sending') return;
+    setStatus('sending');
+    setError('');
+    const text = city ? `Город: ${city}\n${draft}` : draft;
+    try {
+      const response = await fetch('/api/leads', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({type: detectType(draft), source: 'contact', name, phone, car: '', text, request_text: text}),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.ok) throw new Error(data.error || 'Не удалось отправить вопрос');
+      sessionStorage.removeItem('orderDraft');
+      setStatus('sent');
+    } catch (failure) {
+      setError(failure instanceof SyntaxError ? 'Не удалось отправить вопрос. Попробуйте ещё раз.' : failure.message);
+      setStatus('idle');
+    }
+  }
+
+  return <>
+    <section className="hero contactHero">
+      <h1>Контакты автосервисов</h1>
+      <p>Выберите филиал, чтобы позвонить, написать или построить маршрут.</p>
+    </section>
+    <section className="contactBranchGrid" aria-label="Филиалы RS Service 26">
+      {branches.map(({city, address, number, digits}) => <article className="card contactBranch" key={city}>
+        <h2>{city}</h2>
+        <p className="contactBranchAddress">{address}</p>
+        <a className="contactBranchNumber" href={`tel:+${digits}`}>{number}</a>
+        <p className="muted contactBranchHours">{contactHours}</p>
+        <div className="contactBranchActions">
+          <a className="btn primary" href={`tel:+${digits}`} aria-label={`Позвонить: ${city}`}>Позвонить</a>
+          <a className="btn" href={`https://t.me/+${digits}`} aria-label={`Telegram: ${city}`} target="_blank" rel="noopener noreferrer">Telegram</a>
+          <a className="btn" href={`https://wa.me/${digits}`} aria-label={`WhatsApp: ${city}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>
+        </div>
+        <a className="contactRoute" href={`https://yandex.ru/maps/?mode=routes&rtext=~${encodeURIComponent(`${city}, ${address}`)}&rtt=auto`} aria-label={`Построить маршрут: ${city}`} target="_blank" rel="noopener noreferrer">Построить маршрут →</a>
+      </article>)}
+    </section>
+    <section className="section contactGrid">
+      <div className="card">
+        <h2>Оставить вопрос менеджеру</h2>
+        {error && <p role="alert" className="notice">{error}</p>}
+        {status === 'sent' ? <div className="successBox" role="status">
+          <h3>Заявка отправлена</h3>
+          <p>Менеджер свяжется с вами по указанному телефону.</p>
+          <button type="button" className="btn" onClick={() => { setStatus('idle'); setDraft(''); }}>Отправить ещё вопрос</button>
+        </div> : <form className="form contactQuestionForm" onSubmit={submit}>
+          <label>Ваше имя<input className="input" required autoComplete="name" value={name} onChange={event => setName(event.target.value)}/></label>
+          <label>Телефон<input className="input" type="tel" required autoComplete="tel" value={phone} onChange={event => setPhone(event.target.value)}/></label>
+          <label>Филиал<select className="input" value={city} onChange={event => setCity(event.target.value)}>
+            <option value="">Любой филиал</option>
+            {branches.map(branch => <option key={branch.city}>{branch.city}</option>)}
+          </select></label>
+          <label>Ваш вопрос<textarea className="input" required value={draft} onChange={event => setDraft(event.target.value)}/></label>
+          <button className="btn primary" disabled={status === 'sending'}>{status === 'sending' ? 'Отправляем…' : 'Отправить вопрос'}</button>
+        </form>}
+      </div>
+      <aside className="card contactAssistant">
+        <h2>Быстрые ответы и запись</h2>
+        <p className="muted">Telegram-бот подскажет адрес, график и цены из прайса или поможет оставить заявку.</p>
+        <div className="contactBranchActions">
+          <a className="btn" href="https://t.me/rsservice26_manager_bot?start=faq" target="_blank" rel="noopener noreferrer">Открыть Telegram-бота</a>
+          <a className="btn" href="/booking">Записаться на сервис</a>
+        </div>
+      </aside>
+    </section>
+  </>;
+}

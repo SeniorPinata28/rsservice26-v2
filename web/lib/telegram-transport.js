@@ -1,10 +1,12 @@
+import {branches} from './branch-contacts.js';
+
 export const SITE='https://www.rsservice26.ru';
 export const menu={inline_keyboard:[
  [{text:'Запись на сервис',url:SITE+'/booking'},{text:'Поиск запчастей',url:SITE+'/availability'}],
  [{text:'Услуги и цены',callback_data:'services'},{text:'Адреса и телефоны',callback_data:'contacts'}],
- [{text:'Начать новую заявку',callback_data:'new'}]
+ [{text:'Частые вопросы',callback_data:'faq'},{text:'Начать новую заявку',callback_data:'new'}]
 ]};
-export const contacts='Ставрополь\nпросп. Кулакова, 18Д\n+7 (962) 453-72-97\n\nПятигорск\nул. Фабричная, 32\n+7 (934) 041-60-60\n\n'+SITE+'/contact';
+export const contacts=branches.map(({city,address,number})=>`${city}\n${address}\n${number}`).join('\n\n')+'\n\n'+SITE+'/contact';
 export function leadActions(id){return {inline_keyboard:[[{text:'Разобрать заявку',callback_data:'m:lead:'+id},{text:'Открыть в CRM',url:SITE+'/admin/leads/'+id}]]};}
 export async function telegramCall(method,body){
  const token=process.env.TELEGRAM_BOT_TOKEN;
