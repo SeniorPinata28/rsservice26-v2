@@ -6,7 +6,7 @@ const {POST}=await import('../app/api/telegram/webhook/route.js');
 assert.equal(extractPhone('+7 (962) 453-72-97, нужен ремонт'),'79624537297');
 assert.equal(extractPhone('8 934 041 60 60, вопрос'),'79340416060');
 assert.equal(extractPhone('VIN XTA12379624537297'),'');assert.equal(extractPhone('Артикул 28113-1R100'),'');
-let calls=[];const sessions=new Map();const slots=[];let lead=null;let administrator=false;let draft=null;const original=global.fetch;
+let calls=[];const sessions=new Map();const slots=[];let lead=null;let managerDeliveryFails=false;let administrator=false;let draft=null;const original=global.fetch;
 function response(data){return {ok:true,text:async()=>JSON.stringify(data)}}
 global.fetch=async(url,opts={})=>{
  const body=opts.body?JSON.parse(opts.body):null;calls.push({url,body,method:opts.method});
@@ -26,6 +26,7 @@ global.fetch=async(url,opts={})=>{
   if(url.includes('/leads')){if(opts.method==='PATCH'){Object.assign(lead,body);return response([lead])}if(opts.method==='POST'){lead={...body[0],id:'11111111-1111-4111-8111-111111111111',public_id:'RS-TEST'};return response([lead])}return response(lead?[lead]:[])}
   return response([]);
  }
+ if(managerDeliveryFails&&url.endsWith('/sendMessage')&&body.chat_id==='-100123')return {ok:false,json:async()=>({ok:false})};
  return {ok:true,json:async()=>({ok:true,result:url.endsWith('/getChatAdministrators')?(administrator?[{user:{id:123456},status:'administrator'},{user:{id:999999},status:'administrator'}]:[]):{}})};
 };
 const message=(id,text)=>({update_id:id,message:{chat:{id:123456,type:'private'},from:{id:123456,first_name:'Тест'},text}});
@@ -38,10 +39,20 @@ assert.equal((await authorized(message(4,'Toyota Camry 2018'))).status,200);
 assert.equal((await authorized(message(5,'+7 962 453-72-97'))).status,200);
 const clientDraft=sessions.get('123456').data.draftId;assert.ok(clientDraft);assert.equal(lead,null);
 const submit={update_id:6,callback_query:{id:'callback-1',from:{id:123456},message:{chat:{id:123456,type:'private'}},data:'c:submit:'+clientDraft}};
-assert.equal((await authorized(submit)).status,200);assert.equal(lead.car_text,'Toyota Camry 2018');assert.equal(lead.raw_payload.city,'Пятигорск');
-assert.ok(calls.some(c=>c.body?.chat_id==='-100123'&&c.body.text.includes('RS-TEST')));
+const attempts=()=>calls.filter(c=>c.url.endsWith('/sendMessage')&&c.body?.chat_id==='-100123'&&c.body.text.includes('RS-TEST'));
+managerDeliveryFails=true;
+assert.equal((await authorized(submit)).status,503,'failed manager delivery must request Telegram redelivery');
+assert.equal(lead.car_text,'Toyota Camry 2018');assert.equal(lead.raw_payload.city,'Пятигорск');
+assert.equal(lead.raw_payload.telegram_draft_id,clientDraft);
+assert.equal(attempts().length,1);assert.equal(lead.telegram_manager_notified_at,undefined);
+assert.equal(sessions.get('123456').data.draftId,clientDraft,'keep the original confirmation open until delivery');
+managerDeliveryFails=false;
 assert.equal((await authorized(submit)).status,200);
-assert.equal(calls.filter(c=>c.url.startsWith('https://database.test/rest/v1/leads')&&c.method==='POST').length,1,'duplicate confirmation must not insert twice');
+assert.equal(attempts().length,2);assert.ok(lead.telegram_manager_notified_at);
+assert.equal((await authorized(submit)).status,200);
+assert.equal((await authorized({...submit,update_id:600,callback_query:{...submit.callback_query,id:'another-tap'}})).status,200);
+assert.equal(attempts().length,2,'replays after a Telegram acknowledgment must not send again');
+assert.equal(calls.filter(c=>c.url.startsWith('https://database.test/rest/v1/leads')&&c.method==='POST').length,1,'retry and double tap must not insert twice');
 const before=calls.filter(c=>c.url.startsWith('https://database.test/rest/v1/leads')).length;
 await authorized(message(7,'/manager'));
 assert.equal(calls.filter(c=>c.url.startsWith('https://database.test/rest/v1/leads')).length,before,'non-admin must not read CRM');

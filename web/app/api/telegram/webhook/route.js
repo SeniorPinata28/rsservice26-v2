@@ -13,5 +13,9 @@ export async function POST(request){
   if(!Number.isSafeInteger(update.update_id))return Response.json({ok:false},{status:400});
   await handleTelegramUpdate(update);
   return Response.json({ok:true});
- }catch(error){console.error('Telegram webhook processing failed');return publicError(error)}
+ }catch(error){
+  if(error?.code==='TELEGRAM_DELIVERY_PENDING')return Response.json({ok:false},{status:503});
+  console.error('Telegram webhook processing failed');
+  return publicError(error);
+ }
 }

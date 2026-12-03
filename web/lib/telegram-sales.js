@@ -29,22 +29,53 @@ export async function customerUpdate(update){
  if(callback==='contacts')return respond(contacts);
  if(callback==='services')return respond('Ориентиры по услугам:\n\n'+services.slice(0,16).map(s=>s.name+' — '+s.price).join('\n')+'\n\nОкончательная стоимость зависит от автомобиля и объёма работ. Её подтвердит менеджер.\n'+SITE+'/services');
  if(callback.startsWith('c:submit:')){
-  if(session.leadId)return respond('Заявка уже сохранена. Менеджер свяжется с вами.');
-  if(!session.draftId||callback!=='c:submit:'+session.draftId||nextField(session))return respond('Эта заявка уже изменилась. Продолжим уточнение.\n'+(questions[nextField(session)]||'Напишите, что нужно сделать.'));
-  const limit=await checkRateLimit({request:new Request(SITE),scope:'telegram_leads',customKey:String(chat.id),windowSeconds:60,limit:3,failClosed:true});
-  if(!limit.ok)return respond('Сейчас не удалось передать заявку. Подождите минуту или позвоните в автосервис.');
-  const key=String(update.update_id);
-  const found=await db('leads?source=eq.telegram&raw_payload->>telegram_update_id=eq.'+key+'&select=*&limit=1');
+  const draftId=callback.slice('c:submit:'.length);
+  const ownsDraft=session.draftId===draftId;
+  if(!/^[a-f0-9-]{36}$/i.test(draftId)||(!ownsDraft&&!session.leadId)){
+   return respond('Эта заявка уже изменилась. Продолжим уточнение.\n'+(questions[nextField(session)]||'Напишите, что нужно сделать.'));
+  }
+
+  // Look up the confirmed draft before consuming rate limits. A failed delivery
+  // or a second tap must reuse the persisted lead, even with a new update ID.
+  const lookup='leads?source=eq.telegram&raw_payload->>telegram_draft_id=eq.'+encodeURIComponent(draftId)
+   +'&raw_payload->>telegram_chat_id=eq.'+encodeURIComponent(String(chat.id))+'&select=*&limit=1';
+  let found=await db(lookup);
   if(!found.ok)throw new Error('Lead lookup failed');
   let lead=found.data?.[0];
   if(!lead){
-   const requestText=(session.history||[]).filter(m=>m.role==='user').map(m=>m.text).join('\n').slice(-3000);
-   try{lead=await createLead({type:session.intent==='booking'?'service_booking':session.intent==='parts'?'parts_selection_request':'general_callback',name:cleanText([from.first_name,from.last_name].filter(Boolean).join(' '),100)||'Клиент Telegram',phone:session.phone,car:session.car,text:requestText,source:'telegram',raw:{city:session.city,service_interest:session.service||'',sales_intent:session.intent||'question',telegram_update_id:key,telegram_chat_id:String(chat.id),contact_status:'unverified',consent_at:new Date().toISOString()}})}
-   catch(error){const retry=await db('leads?source=eq.telegram&raw_payload->>telegram_update_id=eq.'+key+'&select=*&limit=1');lead=retry.ok?retry.data?.[0]:null;if(!lead)throw error;}
+   if(session.leadId)return respond('Заявка уже сохранена.');
+   if(!ownsDraft||nextField(session))return respond('Эта заявка уже изменилась. Начните новое обращение.');
+   const limit=await checkRateLimit({request:new Request(SITE),scope:'telegram_leads',customKey:String(chat.id),windowSeconds:60,limit:3,failClosed:true});
+   if(!limit.ok)return respond('Сейчас не удалось сохранить заявку. Подождите минуту или позвоните в автосервис.');
+   const requestText=(session.history||[]).filter(message=>message.role==='user').map(message=>message.text).join('\n').slice(-3000);
+   try{
+    lead=await createLead({
+     type:session.intent==='booking'?'service_booking':session.intent==='parts'?'parts_selection_request':'general_callback',
+     name:cleanText([from.first_name,from.last_name].filter(Boolean).join(' '),100)||'Клиент Telegram',
+     phone:session.phone,car:session.car,text:requestText,source:'telegram',
+     raw:{city:session.city,service_interest:session.service||'',sales_intent:session.intent||'question',
+      telegram_update_id:String(update.update_id),telegram_draft_id:draftId,telegram_chat_id:String(chat.id),
+      contact_status:'unverified',consent_at:new Date().toISOString()},
+    });
+   }catch(error){
+    found=await db(lookup);
+    lead=found.ok?found.data?.[0]:null;
+    if(!lead)throw error;
+   }
   }
-  session.leadId=lead.id;session.draftId=null;await saveSession(chat.id,session);
-  const notified=await notifyLead(lead);
-  return respond(`Заявка ${lead.public_id||''} сохранена${notified?' и передана менеджеру':''}. Он свяжется с вами, чтобы согласовать цену и время.\n\nДополнения можно написать здесь. Для другого обращения нажмите «Начать новую заявку».`);
+
+  if(!lead.telegram_manager_notified_at){
+   if(!await notifyLead(lead)){
+    // A non-2xx webhook response asks Telegram to redeliver the update.
+    const error=new Error('Telegram manager notification pending');
+    error.code='TELEGRAM_DELIVERY_PENDING';
+    throw error;
+   }
+   await updateLead(lead.id,{telegram_manager_notified_at:new Date().toISOString()});
+  }
+  session.leadId=lead.id;
+  session.draftId=null;
+  return respond(`Заявка ${lead.public_id||''} сохранена и передана менеджеру. Он свяжется с вами, чтобы согласовать цену и время.\n\nДополнения можно написать здесь. Для другого обращения нажмите «Начать новую заявку».`);
  }
  const text=cleanText(update.message?.text,2000);
  const command=text.split(/[\s@]/)[0].toLowerCase();
