@@ -2,6 +2,8 @@ import './globals.css'
 import './design-system.css'
 import './brand-refinement.css'
 import './contact-phone.css'
+import './experience-preview.css'
+import './navigation-preview.css'
 import {connection} from 'next/server'
 export const metadata={
   metadataBase:new URL('https://www.rsservice26.ru'),
