@@ -61,10 +61,10 @@ export default function Header() {
       </nav>
 
       <div className="rsChromeActions">
-        <button type="button" className="rsChromeIcon rsChromeBranches" aria-label="Связаться с филиалом"
+        <button type="button" className="rsChromeIcon rsChromeBranches" aria-label="Позвонить"
           aria-haspopup="dialog" onClick={() => contacts.current?.showModal()}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.1 3.5 9.5 8 7.8 9.7c1.2 2.5 3.1 4.4 5.6 5.6l1.7-1.7 4.5 2.4v2.7c0 1-.8 1.8-1.8 1.8C9.9 20.5 3.5 14.1 3.5 6.2c0-1 .8-1.8 1.8-1.8h1.8Z"/></svg>
-          <span>Филиалы</span>
+          <span>Телефоны</span>
         </button>
         <Link className="rsChromeIcon rsChromeAccount" href="/cabinet" aria-label="Личный кабинет" aria-current={current('/cabinet')}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c.7-4.1 3.1-6.2 7.5-6.2s6.8 2.1 7.5 6.2"/></svg>
@@ -79,14 +79,14 @@ export default function Header() {
 
     <Dialog dialogRef={menu} title="Меню" id="rs-menu-title">
       <nav className="rsChromeMobileNav" aria-label="Навигация сайта">
-        {[{href: '/booking', label: 'Записаться на сервис'}, ...routes, {href: '/cabinet', label: 'Личный кабинет'}].map(({href, label}) => <Link key={href}
+        {[{href: '/booking', label: 'Записаться'}, ...routes, {href: '/cabinet', label: 'Личный кабинет'}].map(({href, label}) => <Link key={href}
           href={href} aria-current={current(href)} onClick={() => menu.current?.close()}>
-          {label}<span aria-hidden="true">↗</span>
+          {label}
         </Link>)}
       </nav>
     </Dialog>
 
-    <Dialog dialogRef={contacts} title="Связаться с филиалом" id="rs-branches-title">
+    <Dialog dialogRef={contacts} title="Телефоны" id="rs-branches-title">
       <div className="rsChromeBranchGrid">
         {branches.map(({city, address, number, digits}) => <section className="rsChromeBranch" key={city}>
           <h3>{city}</h3>

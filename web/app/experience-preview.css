@@ -165,3 +165,59 @@
 .rs-preview-note { margin: 0; padding: 7px 15px; background: #203553; border-bottom: 1px solid #496988; color: #e6f0ff; text-align: center; font-size: .78rem; font-weight: 650; }
 .rs-result-count { color: var(--rs-blue-text); font-size: .9rem; margin: 0 0 16px; }
 .catalogPartCard .cardActions .btn { min-height: 44px; }
+
+/* The selected service owns both the main image and the booking action. */
+.rs-hero-experience { display: grid; grid-template-rows: 1fr auto; min-height: 620px; }
+.rs-hero-experience .rs-hero-copy { align-self: center; padding-block: 46px 26px; }
+.rs-hero-experience .rs-hero-description { max-width: 42rem; min-height: 155px; }
+.rs-hero-experience .rs-hero-description p { margin: 0; color: var(--rs-copy); font-size: 1.125rem; line-height: 1.5; }
+.rs-hero-experience .rs-hero-image { animation: rs-scene-in .28s ease-out both; }
+.rs-hero-detail .rs-hero-image { inset-inline-start: 29%; }
+.rs-hero-detail .rs-hero-image img { object-position: center 52%; }
+.rs-hero-selection { padding-bottom: 75px; }
+.rs-scene-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; max-width: 680px; }
+.rs-scene-grid button {
+  position: relative; isolation: isolate; display: flex; align-items: end; justify-content: start;
+  min-height: 82px; padding: 9px 11px; overflow: hidden; border: 1px solid #5a718e; border-radius: 9px;
+  color: white; text-align: left; background: #101e30; font: inherit; font-size: .9rem; font-weight: 750;
+  cursor: pointer; transition: border-color .18s ease, transform .18s ease;
+}
+.rs-scene-grid button img { z-index: -2; object-fit: cover; object-position: center 51%; }
+.rs-scene-grid button::before {
+  position: absolute; z-index: -1; inset: 0; content: "";
+  background: linear-gradient(0deg,#030a15 3%,#030a15cb 33%,#0c182845 79%);
+}
+.rs-scene-grid button[aria-pressed="true"] { border-color: #ff4f68; box-shadow: inset 0 -3px #e32946; }
+.rs-scene-grid button[aria-pressed="true"]::before { background: linear-gradient(0deg,#390d1c 3%,#260a17bb 38%,#070e1b1e 90%); }
+.rs-scene-grid button:hover { border-color: #a7c8f0; transform: translateY(-2px); }
+.rs-home .rs-actions .btn, .rs-quick-form .btn { min-height: 50px; font-size: 1rem; min-width: 116px; }
+.rs-home .rs-actions .primary { min-width: 160px; }
+.rs-booking-grid { display: block; max-width: 700px; margin-inline: auto; }
+.rs-booking-grid > .card { padding: clamp(18px, 4vw, 34px); }
+.rs-booking-grid button[type=submit], .rs-booking-grid button:not([type]) { min-height: 50px; }
+@keyframes rs-scene-in { from { opacity: .6; } to { opacity: 1; } }
+
+@media (max-width: 880px) {
+  .rs-hero-experience { min-height: 540px; }
+}
+@media (max-width: 620px) {
+  .rs-hero-experience { min-height: 0; grid-template-rows: auto auto; }
+  .rs-hero-experience .rs-hero-copy { padding-block: 26px 0; }
+  .rs-hero-experience .rs-hero-description { min-height: 102px; }
+  .rs-hero-experience .rs-hero-description p { font-size: .98rem; }
+  .rs-hero-experience .rs-hero-description h1 { overflow-wrap: anywhere; font-size: clamp(1.95rem,8.4vw,3.2rem); }
+  .rs-hero-experience .rs-hero-image { inset: 115px 0 54px; height: auto; }
+  .rs-hero-experience .rs-hero-image img { object-position: 68% 55%; }
+  .rs-hero-detail .rs-hero-image img { object-position: center 63%; }
+  .rs-hero-experience::after { background: linear-gradient(180deg,#070e1b 0%,#070e1b 24%,#070e1bd1 42%,transparent 68%,#070e1b 100%); }
+  .rs-hero-selection { padding-block: 124px 17px; }
+  .rs-scene-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; }
+  .rs-scene-grid button { min-height: 66px; font-size: .875rem; padding: 9px; }
+  .rs-home .rs-actions .btn { min-width: 0; flex: 1; }
+  .rs-home .rs-actions .primary { flex: 1.35; }
+  .rs-hero-experience + .rs-shell .rs-quick-search { margin-top: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rs-hero-experience .rs-hero-image { animation: none; }
+  .rs-scene-grid button { transition: none; transform: none; }
+}

@@ -20,7 +20,7 @@ export default function ServicesBrowser(){
         {services.map((service,index)=>service.group===item&&<article className="card rs-price-card" key={service.name} id={'service-'+index}>
           <h3>{service.name}</h3><p className="muted">{service.description}</p>
           <div className="rs-price-details"><strong>{service.price}</strong><span>Срок: {service.time}</span></div>
-          <Link className="btn primary" href={'/booking?service='+encodeURIComponent(service.name)}>Записаться на услугу</Link>
+          <Link className="btn primary" href={'/booking?service='+encodeURIComponent(service.name)}>Записаться</Link>
         </article>)}
       </div>
     </section>)}

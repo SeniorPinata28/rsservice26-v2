@@ -438,3 +438,20 @@
     transition: none;
   }
 }
+
+.rsChromeHeader .rsChromeBrand { inline-size: clamp(218px, 19vw, 264px); min-width: 0; }
+.rsChromeHeader .rsChromeIcon, .rsChromeHeader .rsChromeBooking { min-height: 48px; font-size: 14px; }
+.rsChromeHeader .rsChromeBooking { min-width: 116px; }
+.rsChromeHeader .rsChromeBranchLinks .rsChromeBooking { min-width: 0; }
+@media (max-width: 1000px) {
+  .rsChromeBar { grid-template-columns: minmax(0,1fr) auto; width: calc(100% - 30px); }
+  .rsChromeNav, .rsChromeAccount { display: none; }
+  .rsChromeMenu { display: inline-flex; }
+}
+@media (max-width: 620px) {
+  .rsChromeBar { column-gap: 9px; min-height: 72px; }
+  .rsChromeHeader .rsChromeBrand { inline-size: min(100%,230px); }
+  .rsChromeActions { gap: 7px; }
+  .rsChromeHeader .rsChromeActions > .rsChromeIcon { width: 48px; min-width: 48px; }
+  .rsChromeHeader .rsChromeActions > .rsChromeBooking { display: none; }
+}

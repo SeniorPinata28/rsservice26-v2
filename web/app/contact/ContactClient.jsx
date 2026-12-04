@@ -45,10 +45,9 @@ export default function ContactClient() {
 
   return <>
     <section className="hero contactHero rs-interior-hero">
-      <h1>Контакты автосервисов</h1>
-      <p>Выберите филиал, чтобы позвонить, написать или построить маршрут.</p>
+      <h1>Контакты</h1>
     </section>
-    <section className="contactBranchGrid" aria-label="Филиалы RS Service 26">
+    <section className="contactBranchGrid" aria-label="Адреса и телефоны">
       {branches.map(({city, address, number, digits}) => <article className="card contactBranch" key={city} id={digits}>
         <h2>{city}</h2>
         <p className="contactBranchAddress">{address}</p>
@@ -59,13 +58,13 @@ export default function ContactClient() {
           <a className="btn" href={`https://t.me/+${digits}`} aria-label={`Telegram: ${city}`} target="_blank" rel="noopener noreferrer">Telegram</a>
           <a className="btn" href={`https://wa.me/${digits}`} aria-label={`WhatsApp: ${city}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>
         </div>
-        <a className="btn rs-secondary" href={'/booking?city='+encodeURIComponent(city)}>Записаться в филиал</a>
-        <a className="contactRoute" href={`https://yandex.ru/maps/?mode=routes&rtext=~${encodeURIComponent(`${city}, ${address}`)}&rtt=auto`} aria-label={`Построить маршрут: ${city}`} target="_blank" rel="noopener noreferrer">Построить маршрут →</a>
+        <a className="btn rs-secondary" href={'/booking?city='+encodeURIComponent(city)}>Записаться</a>
+        <a className="contactRoute" href={`https://yandex.ru/maps/?mode=routes&rtext=~${encodeURIComponent(`${city}, ${address}`)}&rtt=auto`} aria-label={`Построить маршрут: ${city}`} target="_blank" rel="noopener noreferrer">Маршрут</a>
       </article>)}
     </section>
     <section className="section contactGrid">
       <div className="card">
-        <h2>Оставить вопрос менеджеру</h2>
+        <h2>Вопрос менеджеру</h2>
         {error && <p role="alert" className="notice">{error}</p>}
         {status === 'sent' ? <div className="successBox" role="status">
           <h3>Заявка принята</h3>
@@ -74,8 +73,8 @@ export default function ContactClient() {
         </div> : <form className="form contactQuestionForm" onSubmit={submit}>
           <label>Ваше имя<input className="input" required autoComplete="name" value={name} onChange={event => setName(event.target.value)}/></label>
           <label>Телефон<input className="input" type="tel" required autoComplete="tel" value={phone} onChange={event => setPhone(event.target.value)}/></label>
-          <label>Филиал<select className="input" value={city} onChange={event => setCity(event.target.value)}>
-            <option value="">Любой филиал</option>
+          <label>Город<select className="input" value={city} onChange={event => setCity(event.target.value)}>
+            <option value="">Любой город</option>
             {branches.map(branch => <option key={branch.city}>{branch.city}</option>)}
           </select></label>
           <label>Ваш вопрос<textarea className="input" required value={draft} onChange={event => setDraft(event.target.value)}/></label>
@@ -83,11 +82,11 @@ export default function ContactClient() {
         </form>}
       </div>
       <aside className="card contactAssistant">
-        <h2>Быстрые ответы и запись</h2>
-        <p className="muted">Telegram-бот подскажет адрес, график и цены из прайса или поможет оставить заявку.</p>
+        <h2>Telegram-бот</h2>
+        <p className="muted">Адреса, цены и запись в Telegram.</p>
         <div className="contactBranchActions">
-          <a className="btn" href="https://t.me/rsservice26_manager_bot?start=faq" target="_blank" rel="noopener noreferrer">Открыть Telegram-бота</a>
-          <a className="btn" href="/booking">Записаться на сервис</a>
+          <a className="btn" href="https://t.me/rsservice26_manager_bot?start=faq" target="_blank" rel="noopener noreferrer">Открыть бота</a>
+          <a className="btn" href="/booking">Записаться</a>
         </div>
       </aside>
     </section>
