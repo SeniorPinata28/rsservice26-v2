@@ -7,7 +7,7 @@ import {useState} from 'react';
 const views = [
   {
     label: 'Автосервис',
-    heading: <>Автосервис<br/>для разных марок</>,
+    heading: <>Ваш автомобиль.<br/>Наше дело.</>,
     text: 'Диагностика, ремонт, ТО и запчасти.',
     image: 'multibrand-hero',
     booking: '/booking',
