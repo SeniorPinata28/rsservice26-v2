@@ -1,12 +1,12 @@
 import {createLead,dbReady,normalizePhone} from '../../../lib/db.js';
-import {leadActions} from '../../../lib/telegram-transport.js';
+import {tryTelegramDelivery} from '../../../lib/telegram-delivery.js';
+import {branches} from '../../../lib/branch-contacts.js';
 import {checkRateLimit,rateLimitResponse} from '../../../lib/rate-limit.js';
 import {cleanText,normalizeRussianPhone,publicError,readLimitedJson,validVin} from '../../../lib/validation.js';
 
 export async function GET(){return Response.json({ok:false,error:'Method not allowed'},{status:405})}
 
 function value(data,...keys){for(const key of keys){const v=data?.[key];if(v!==undefined&&v!==null&&String(v).trim()!=='')return String(v).trim()}return ''}
-function money(v){return v!==undefined&&v!==null&&String(v).trim()?String(v).trim():''}
 function duplicateKey({phone,type,text,vin}){return [phone,type,vin||'',String(text||'').slice(0,220)].join('|')}
 
 export async function POST(request){
@@ -19,6 +19,7 @@ export async function POST(request){
     const mileage=value(data,'mileage')?Number(value(data,'mileage')):null;
     const type=cleanText(value(data,'type'),60)||'question';
     const source=cleanText(value(data,'source'),60)||'site';
+    const city=branches.find(branch=>branch.city===data.city)?.city||'';
     const text=cleanText(value(data,'request_text','text','message','comment','request'),3000)||'Заявка без текста';
     if(!name||!phone||!text){return Response.json({ok:false,error:'Проверьте имя, российский номер телефона и текст заявки'},{status:400})}
     if(!validVin(vin))return Response.json({ok:false,error:'VIN должен содержать 17 допустимых символов'},{status:400});
@@ -27,7 +28,7 @@ export async function POST(request){
       request,
       scope:'lead_duplicate',
       phone,
-      customKey:duplicateKey({phone,type,text,vin}),
+      customKey:duplicateKey({phone,type,text:city?city+' '+text:text,vin}),
       windowSeconds:Number(process.env.LEAD_DUPLICATE_WINDOW_SECONDS||300),
       limit:1,
       failClosed:true
@@ -47,7 +48,7 @@ export async function POST(request){
     if(!dbReady()){return Response.json({ok:false,error:'Supabase не настроен. Заявка не сохранена.'},{status:500})}
 
     const raw={
-      source,contact_status:'unverified',lead_status:'new_contact',
+      source,city,telegram_delivery:'queue',contact_status:'unverified',lead_status:'new_contact',
       client_price:cleanText(data.client_price||data.salePrice||data.price_client||data.price,80),
       stock:cleanText(data.stock||data.totalCount||data.count,80),
       delivery:cleanText(data.delivery||data.deliveryStart||data.delivery_time,120),
@@ -59,35 +60,7 @@ export async function POST(request){
     catch(e){return publicError(e)}
     if(!savedLead){return Response.json({ok:false,error:'Заявка не сохранена в Supabase'},{status:500})}
 
-    const token=process.env.TELEGRAM_BOT_TOKEN||process.env.BOT_TOKEN;
-    const chat=process.env.TELEGRAM_CHAT_ID||process.env.MANAGER_CHAT_ID;
-    let telegram=false;
-    if(token&&chat){
-      const number=savedLead.public_id?` #${savedLead.public_id}`:'';
-      const clientPrice=money(data.client_price||data.salePrice||data.price_client||data.price);
-      const stock=money(data.stock||data.totalCount||data.count);
-      const delivery=money(data.delivery||data.deliveryStart||data.delivery_time);
-      const message=[
-        `Новая заявка RSService26${number}`,
-        '',
-        'Статус контакта: новый контакт',
-        `Тип: ${type}`,
-        `Имя: ${name}`,
-        `Телефон: ${phone}`,
-        `Авто: ${car||'не указано'}`,
-        vin?`VIN: ${vin}`:null,
-        '',
-        text,
-        clientPrice?`Цена клиенту: ${clientPrice}`:null,
-        stock?`Остаток: ${stock}`:null,
-        delivery?`Срок доставки: ${delivery}`:null
-      ].filter(Boolean).join('\n');
-      try{
-        const tg=await fetch(`https://api.telegram.org/bot${token}/sendMessage`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:chat,text:message,reply_markup:leadActions(savedLead.id)})});
-        telegram=tg.ok;
-        if(!tg.ok)console.error('Telegram notification failed',tg.status);
-      }catch(e){console.error('Telegram notification failed')}
-    }
+    const telegram=await tryTelegramDelivery(savedLead,'lead');
     return Response.json({ok:true,telegram,saved:true,dbReady:true,customerId:null,contactStatus:'unverified',lead:{id:savedLead.id,public_id:savedLead.public_id}});
   }catch(e){
     return publicError(e);

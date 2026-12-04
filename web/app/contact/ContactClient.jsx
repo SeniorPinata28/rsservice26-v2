@@ -31,7 +31,7 @@ export default function ContactClient() {
       const response = await fetch('/api/leads', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({type: detectType(draft), source: 'contact', name, phone, car: '', text, request_text: text}),
+        body: JSON.stringify({type: detectType(draft), source: 'contact', city, name, phone, car: '', text, request_text: text}),
       });
       const data = await response.json();
       if (!response.ok || !data.ok) throw new Error(data.error || 'Не удалось отправить вопрос');
@@ -67,7 +67,7 @@ export default function ContactClient() {
         <h2>Оставить вопрос менеджеру</h2>
         {error && <p role="alert" className="notice">{error}</p>}
         {status === 'sent' ? <div className="successBox" role="status">
-          <h3>Заявка отправлена</h3>
+          <h3>Заявка принята</h3>
           <p>Менеджер свяжется с вами по указанному телефону.</p>
           <button type="button" className="btn" onClick={() => { setStatus('idle'); setDraft(''); }}>Отправить ещё вопрос</button>
         </div> : <form className="form contactQuestionForm" onSubmit={submit}>

@@ -9,6 +9,14 @@ export async function isStaff(userId){
  if(!userId||!process.env.TELEGRAM_CHAT_ID)return false;
  try{const admins=await telegramCall('getChatAdministrators',{chat_id:process.env.TELEGRAM_CHAT_ID});return Array.isArray(admins)&&admins.some(member=>String(member.user?.id)===String(userId)&&['creator','administrator'].includes(member.status))}catch{return false}
 }
+async function canHandleConversation(userId){
+ const allowed=(process.env.TELEGRAM_MANAGER_USER_IDS||'').split(/[\s,]+/).includes(String(userId));
+ if(!allowed)return isStaff(userId);
+ try{
+  const member=await telegramCall('getChatMember',{chat_id:process.env.TELEGRAM_CHAT_ID,user_id:userId});
+  return ['creator','administrator','member'].includes(member?.status)||(member?.status==='restricted'&&member.is_member===true);
+ }catch{return false;}
+}
 function cardButtons(lead){return {inline_keyboard:[
  [{text:'Взять в работу',callback_data:'m:take:'+lead.id},{text:'Ждём клиента',callback_data:'m:wait:'+lead.id}],
  [{text:'Совет и черновик ответа',callback_data:'m:advice:'+lead.id}],
@@ -68,7 +76,7 @@ export async function managerUpdate(update){
  const action=callback?.data||'';
  const command=String(update.message?.text||'').split(/[\s@]/)[0].toLowerCase();
  if((action.startsWith('m:join:')||action.startsWith('m:resume:')||update.message?.reply_to_message)
-  &&await handleGroupHandoff({chat,actor,message,action,updateId:update.update_id,isStaff}))return true;
+  &&await handleGroupHandoff({chat,actor,message,action,updateId:update.update_id,isStaff:canHandleConversation}))return true;
  if(action.startsWith('m:join:')||action.startsWith('m:resume:'))return true;
  if(!action.startsWith('m:')&&!['/manager','/sales'].includes(command))return false;
  if(!actor||actor.is_bot||message?.sender_chat||(!['private'].includes(chat?.type)&&String(chat?.id)!==String(process.env.TELEGRAM_CHAT_ID)))return true;

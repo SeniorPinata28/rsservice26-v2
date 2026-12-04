@@ -9,7 +9,7 @@ export const menu={inline_keyboard:[
 export const contacts=branches.map(({city,address,number})=>`${city}\n${address}\n${number}`).join('\n\n')+'\n\n'+SITE+'/contact';
 export function leadActions(id){return {inline_keyboard:[[{text:'Разобрать заявку',callback_data:'m:lead:'+id},{text:'Открыть в CRM',url:SITE+'/admin/leads/'+id}]]};}
 export async function telegramCall(method,body){
- const token=process.env.TELEGRAM_BOT_TOKEN;
+ const token=process.env.TELEGRAM_BOT_TOKEN||process.env.BOT_TOKEN;
  if(!token)throw new Error('Telegram not configured');
  const r=await fetch(`https://api.telegram.org/bot${token}/${method}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(8000)});
  const data=await r.json();if(!r.ok||!data.ok)throw new Error('Telegram API request failed');return data.result;

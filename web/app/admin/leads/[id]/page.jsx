@@ -2,6 +2,7 @@ import Header from '../../../../components/Header';
 import Footer from '../../../../components/Footer';
 import Link from 'next/link';
 import {getCustomerVehicles,getLead} from '../../../../lib/db.js';
+import {getTelegramDelivery} from '../../../../lib/telegram-delivery.js';
 import LeadActions from './LeadActions';
 import LeadEditForm from './LeadEditForm';
 import VehicleLinkForm from './VehicleLinkForm';
@@ -26,6 +27,7 @@ export default async function LeadDetails({params}){
   const raw=lead.raw_payload||{};
   const contactStatus=lead.contact_status||raw.contact_status||'unverified';
   const comments=Array.isArray(raw.manager_comments)?raw.manager_comments:[];
+  const deliveries=await getTelegramDelivery(id).catch(()=>null);
   const customerVehicles=lead.customer_id?await getCustomerVehicles(lead.customer_id):[];
   return <><Header/><main className="main adminPage">
     <section className="adminHero"><div><span className="badge">{typeLabel(lead.type)}</span><h1>{lead.public_id||'Заявка'}</h1><p className="muted">{formatDate(lead.created_at)} · {statusLabel(lead.status)} · {contactLabel(contactStatus)} · {lead.phone||'телефон не указан'}</p></div><Link className="btn primary" href="/admin">Назад</Link></section>
@@ -40,10 +42,11 @@ export default async function LeadDetails({params}){
       <Row label="Статус заявки" value={statusLabel(lead.status)}/>
       <Row label="Статус контакта" value={contactLabel(contactStatus)}/>
       <Row label="Источник" value={lead.source}/>
+      <Row label="Филиал" value={raw.city}/>
       <Row label="Номер заявки" value={lead.public_id}/>
       <Row label="Текст" value={lead.request_text}/>
     </Block>
-    <Block title="Действия менеджера"><LeadActions lead={lead}/></Block>
+    <Block title="Действия менеджера"><LeadActions lead={lead} deliveries={deliveries}/></Block>
     <Block title="Привязка автомобиля">
       {lead.vehicle_id?<div className="notice"><p style={{marginTop:0}}>Заявка уже привязана к автомобилю.</p><Link className="btn primary" href={`/admin/vehicles/${lead.vehicle_id}`}>Открыть автомобиль</Link></div>:lead.customer_id?<VehicleLinkForm leadId={lead.id} vehicles={customerVehicles}/>:<p className="muted">Сначала подтвердите контакт как клиента. После этого можно добавить автомобиль в карточке клиента и привязать заявку.</p>}
     </Block>

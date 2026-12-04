@@ -50,6 +50,12 @@ export async function relayCustomerMessage(session,update){
  }
 }
 
+export async function closeHandoff(session){
+ if(!session.handoffOwner)return;
+ try{await send(process.env.TELEGRAM_CHAT_ID,'Клиент завершил этот диалог и начал новое обращение.',noButtons,session.handoffMessageId);}
+ catch{console.error('Telegram conversation close notice failed');}
+}
+
 async function findConversation(field,value){
  const response=await db('telegram_sales_sessions?data->>'+field+'=eq.'+encodeURIComponent(value)
   +'&expires_at=gt.'+encodeURIComponent(new Date().toISOString())+'&select=chat_id,data&limit=1');
@@ -69,7 +75,7 @@ export async function handleGroupHandoff({chat,actor,message,action,updateId,isS
   if(control)await send(chat.id,'Этот диалог уже закрыт или истёк.',noButtons);
   return control;
  }
- if(!await isStaff(actor.id)){await send(chat.id,'Подключиться может администратор рабочей группы.',noButtons);return true;}
+ if(!await isStaff(actor.id)){await send(chat.id,'Подключиться может администратор или назначенный менеджер рабочей группы.',noButtons);return true;}
  const session=row.data;
  const owner=String(actor.id);
  if(session.handoffOwner&&session.handoffOwner!==owner){

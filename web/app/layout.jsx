@@ -2,6 +2,7 @@ import './globals.css'
 import './design-system.css'
 import './brand-refinement.css'
 import './contact-phone.css'
+import {connection} from 'next/server'
 export const metadata={
   metadataBase:new URL('https://www.rsservice26.ru'),
   title:{default:'RSService26 — мультибрендовый автосервис в Ставрополе и Пятигорске',template:'%s | RSService26'},
@@ -12,4 +13,7 @@ export const metadata={
   robots:{index:true,follow:true},
   icons:{icon:'/brand/rs-chrome-logo.webp'}
 }
-export default function RootLayout({children}){return <html lang="ru"><body>{children}</body></html>}
+export default async function RootLayout({children}){
+ await connection()
+ return <html lang="ru"><body>{children}</body></html>
+}

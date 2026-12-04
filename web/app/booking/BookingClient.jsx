@@ -1,16 +1,63 @@
-'use client'
-import {useState} from 'react'
+'use client';
+
+import {useState} from 'react';
+import {branches} from '../../lib/branch-contacts';
 
 export default function BookingClient(){
- const [ok,setOk]=useState(false);const [error,setError]=useState('');const [name,setName]=useState('');const [phone,setPhone]=useState('');const [car,setCar]=useState('');const [service,setService]=useState('');const [date,setDate]=useState('');const [comment,setComment]=useState('');
- async function submit(e){
-  e.preventDefault();setError('');
-  const text=`Запись на сервис:\nУслуга: ${service}\nАвтомобиль: ${car}\nЖелаемая дата: ${date||'уточнить'}\nКомментарий: ${comment||'нет'}`;
+ const [status,setStatus]=useState('idle');
+ const [error,setError]=useState('');
+
+ async function submit(event){
+  event.preventDefault();
+  if(status==='sending')return;
+  setStatus('sending');
+  setError('');
+  const {name,phone,city,car,service,date,comment}=Object.fromEntries(new FormData(event.currentTarget));
+  const text=`Запись на сервис:\nФилиал: ${city}\nУслуга: ${service}\nАвтомобиль: ${car}\nЖелаемая дата: ${date||'уточнить'}\nКомментарий: ${comment||'нет'}`;
   try{
-   const r=await fetch('/api/leads',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'service_booking',source:'booking',name,phone,car,text,request_text:text,preferred_date:date,symptoms_list:service,comment})});
-   const data=await r.json().catch(()=>({ok:false,error:'Ошибка ответа сервера'}));
-   if(!data.ok){setError(data.error||'Не удалось отправить заявку');return}
-   setOk(true);
-  }catch(err){setError('Не удалось отправить заявку')}
+   const response=await fetch('/api/leads',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+    type:'service_booking',source:'booking',name,phone,city,car,text,preferred_date:date,comment,
+   })});
+   const data=await response.json();
+   if(!response.ok||!data.saved)throw new Error(data.error||'Не удалось отправить заявку');
+   setStatus('sent');
+  }catch(failure){
+   setStatus('idle');
+   setError(failure.message);
+  }
  }
- return <><section className="hero contactHero"><span className="badge">Запись на сервис</span><h1>Записаться на ремонт или диагностику</h1><p>Оставьте данные. Менеджер подтвердит время, стоимость и необходимость запчастей.</p></section><section className="section contactGrid"><aside className="card"><h2>Что будет дальше</h2><div className="steps"><p><b>1.</b> Мы получим заявку.</p><p><b>2.</b> Уточним симптомы, автомобиль и удобное время.</p><p><b>3.</b> Согласуем работы и запчасти до визита.</p></div><p className="muted">Если нужна только деталь без сервиса — используйте проверку наличия или каталог.</p><a className="btn" href="/availability">Проверить запчасть</a></aside><section className="card">{error&&<p className="notice">{error}</p>}{ok?<div className="successBox"><h2>Заявка на сервис отправлена</h2><p className="muted">Менеджер свяжется с вами для подтверждения записи.</p><button className="btn primary" onClick={()=>{setOk(false);setName('');setPhone('');setCar('');setService('');setDate('');setComment('')}}>Создать ещё одну</button></div>:<form className="form" onSubmit={submit}><input className="input" required value={name} onChange={e=>setName(e.target.value)} placeholder="Имя"/><input className="input" required value={phone} onChange={e=>setPhone(e.target.value)} placeholder="Телефон"/><input className="input" required value={car} onChange={e=>setCar(e.target.value)} placeholder="Автомобиль / год / двигатель"/><input className="input" required value={service} onChange={e=>setService(e.target.value)} placeholder="Что нужно сделать?"/><input className="input" value={date} onChange={e=>setDate(e.target.value)} placeholder="Желаемая дата / время"/><textarea className="input" value={comment} onChange={e=>setComment(e.target.value)} placeholder="Комментарий, симптомы, пожелания"/><button className="btn primary">Отправить заявку на сервис</button></form>}</section></section></>}
+
+ return <>
+  <section className="hero contactHero">
+   <h1>Записаться на ремонт или диагностику</h1>
+   <p>Менеджер подтвердит время, стоимость и необходимость запчастей.</p>
+  </section>
+  <section className="section contactGrid">
+   <aside className="card">
+    <h2>Как проходит запись</h2>
+    <p>Уточним симптомы и согласуем работы до визита.</p>
+    <a className="btn" href="/availability">Проверить наличие запчасти</a>
+   </aside>
+   <section className="card">
+    {error&&<p className="notice" role="alert">{error}</p>}
+    {status==='sent'?<div className="successBox" role="status">
+     <h2>Заявка на сервис принята</h2>
+     <p>Менеджер свяжется с вами для подтверждения записи.</p>
+     <button className="btn primary" onClick={()=>setStatus('idle')}>Создать ещё одну</button>
+    </div>:<form className="form contactQuestionForm" onSubmit={submit}>
+     <label>Имя<input className="input" name="name" required autoComplete="name"/></label>
+     <label>Телефон<input className="input" name="phone" type="tel" required autoComplete="tel"/></label>
+     <label><span id="booking-city-label">Филиал</span><select aria-labelledby="booking-city-label" className="input" name="city" required defaultValue="">
+      <option value="" disabled>Выберите филиал</option>
+      {branches.map(({city})=><option key={city}>{city}</option>)}
+     </select></label>
+     <label>Автомобиль<input className="input" name="car" required placeholder="Марка, модель, год и двигатель"/></label>
+     <label>Что нужно сделать?<input className="input" name="service" required/></label>
+     <label>Желаемая дата и время<input className="input" name="date"/></label>
+     <label>Комментарий<textarea className="input" name="comment"/></label>
+     <button className="btn primary" disabled={status==='sending'}>{status==='sending'?'Отправляем…':'Отправить заявку на сервис'}</button>
+    </form>}
+   </section>
+  </section>
+ </>;
+}

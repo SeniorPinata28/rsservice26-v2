@@ -3,10 +3,13 @@ process.env.NEXT_PUBLIC_SUPABASE_URL='https://database.test';process.env.SUPABAS
 process.env.TELEGRAM_BOT_TOKEN='test-token';process.env.TELEGRAM_WEBHOOK_SECRET='test-hook-secret';process.env.TELEGRAM_CHAT_ID='-100123';process.env.TELEGRAM_AI_ENABLED='false';
 const {extractPhone,handleTelegramUpdate}=await import('../lib/telegram-bot.js');
 const {POST}=await import('../app/api/telegram/webhook/route.js');
+const {deliverQueuedTelegram}=await import('../lib/telegram-delivery.js');
+const {answerCommonQuestion}=await import('../lib/telegram-faq.js');
+assert.doesNotMatch(answerCommonQuestion('Сколько стоит замена масла в коробке?'),/900|двигателя/);
 assert.equal(extractPhone('+7 (962) 453-72-97, нужен ремонт'),'79624537297');
 assert.equal(extractPhone('8 934 041 60 60, вопрос'),'79340416060');
 assert.equal(extractPhone('VIN XTA12379624537297'),'');assert.equal(extractPhone('Артикул 28113-1R100'),'');
-let calls=[];const sessions=new Map();const slots=[];let lead=null;let managerDeliveryFails=false;let administrator=false;let draft=null;let telegramMessageId=0;const original=global.fetch;
+let calls=[];const sessions=new Map();const slots=[];const queue=new Map();let lead=null;let managerDeliveryFails=false;let administrator=false;let draft=null;let telegramMessageId=0;const original=global.fetch;
 function response(data){return {ok:true,text:async()=>JSON.stringify(data)}}
 global.fetch=async(url,opts={})=>{
  const body=opts.body?JSON.parse(opts.body):null;calls.push({url,body,method:opts.method});
@@ -23,10 +26,31 @@ global.fetch=async(url,opts={})=>{
    const filter=new URL(url).searchParams.get('chat_id')?.slice(3);return response(filter?slots.filter(r=>r.chat_id===filter):slots);
   }
   if(url.includes('/rate_limits'))return response([]);
+  if(url.includes('/rpc/claim_telegram_delivery')){
+   const jobs=[...queue.values()].filter(job=>!job.sent_at&&!job.locked_at
+    &&(!body.target_lead||body.target_lead===job.lead_id)&&(!body.target_event||body.target_event===job.event_key));
+   jobs.forEach(job=>{job.attempts++;job.locked_at=new Date().toISOString()});
+   return response(jobs);
+  }
+  if(url.includes('/telegram_delivery_queue')){
+   const job=queue.get(new URL(url).searchParams.get('event_key')?.slice(3));
+   if(opts.method==='PATCH'&&job)Object.assign(job,body);
+   return response([...queue.values()]);
+  }
   
   if(url.includes('/telegram_manager_audit'))return response([]);
   if(url.includes('/telegram_reply_drafts')){if(opts.method==='PATCH'){if(url.includes('status=eq.draft')&&draft.status!=='draft')return response([]);Object.assign(draft,body);return response([draft])}return response(draft?[draft]:[]);}
-  if(url.includes('/leads')){if(opts.method==='PATCH'){Object.assign(lead,body);return response([lead])}if(opts.method==='POST'){lead={...body[0],id:'11111111-1111-4111-8111-111111111111',public_id:'RS-TEST'};return response([lead])}return response(lead?[lead]:[])}
+  if(url.includes('/leads')){
+   if(opts.method==='PATCH'){
+    for(const item of body.raw_payload?.telegram_followups||[]){
+     const event_key='followup:'+item.update_id;
+     if(!queue.has(event_key))queue.set(event_key,{lead_id:lead.id,event_key,message:item.text,attempts:0});
+    }
+    Object.assign(lead,body);return response([lead]);
+   }
+   if(opts.method==='POST'){lead={...body[0],id:'11111111-1111-4111-8111-111111111111',public_id:'RS-TEST'};return response([lead])}
+   return response(lead?[lead]:[]);
+  }
   return response([]);
  }
  if(managerDeliveryFails&&url.endsWith('/sendMessage')&&body.chat_id==='-100123')return {ok:false,json:async()=>({ok:false})};
@@ -69,6 +93,19 @@ assert.equal((await authorized(submit)).status,200);
 assert.equal((await authorized({...submit,update_id:600,callback_query:{...submit.callback_query,id:'another-tap'}})).status,200);
 assert.equal(attempts().length,2,'replays after a Telegram acknowledgment must not send again');
 assert.equal(calls.filter(c=>c.url.startsWith('https://database.test/rest/v1/leads')&&c.method==='POST').length,1,'retry and double tap must not insert twice');
+await authorized(message(601,'Где вы находитесь?'));
+assert.match(reply().text,/Кулакова/);
+assert.equal(queue.size,0);
+managerDeliveryFails=true;
+await authorized(message(602,'Появился стук справа.'));
+assert.match(reply().text,/ожидает повтора/);
+assert.equal(queue.get('followup:602').attempts,1);
+managerDeliveryFails=false;
+assert.deepEqual(await deliverQueuedTelegram(),[true]);
+assert.ok(queue.get('followup:602').sent_at);
+assert.deepEqual(await deliverQueuedTelegram(),[]);
+await authorized(message(602,'Появился стук справа.'));
+assert.equal(queue.size,1);
 const before=calls.filter(c=>c.url.startsWith('https://database.test/rest/v1/leads')).length;
 await authorized(message(7,'/manager'));
 assert.equal(calls.filter(c=>c.url.startsWith('https://database.test/rest/v1/leads')).length,before,'non-admin must not read CRM');
@@ -127,4 +164,11 @@ await authorized(handoffAction(117,999999,'resume'));
 assert.equal(sessions.get('123456').data.handoffOwner,undefined);
 await authorized(message(118,'Пятигорск'));
 assert.match(reply().text,/марку, модель/);
+await authorized(message(119,'/new'));
+await authorized(message(120,'Хочу записаться на замену масла, Toyota Camry 2018, Пятигорск'));
+assert.match(reply().text,/Оставьте телефон/);
+assert.equal(sessions.get('123456').data.intent,'booking');
+await authorized(message(121,'До скольки вы работаете?'));
+assert.match(reply().text,/Оставьте телефон/);
+assert.equal(sessions.get('123456').data.car,'Toyota Camry 2018');
 global.fetch=original;console.log('Telegram checks passed: early enquiry alert, staff takeover and return, bidirectional relay, consent, delivery retry, and duplicate protection.');

@@ -3,7 +3,9 @@ import Footer from '../../components/Footer';
 import './availability.css';
 import AvailabilityClient from './AvailabilityClient';
 
-export default function Page({searchParams}){
-  const initialQuery=String(searchParams?.q||'').trim();
-  return <><Header/><AvailabilityClient initialQuery={initialQuery}/><Footer/></>
+export default async function Page({searchParams}){
+  const params=await searchParams;
+  const initialQuery=typeof params?.q==='string'?params.q.trim():'';
+  const startWithVin=params?.mode==='vin';
+  return <><Header/><AvailabilityClient initialQuery={initialQuery} startWithVin={startWithVin}/><Footer/></>
 }

@@ -6,8 +6,9 @@ import {cleanText,normalizeRussianPhone} from './validation.js';
 import {answerCommonQuestion, faqAnswer, faqMenu} from './telegram-faq.js';
 import {customerAdvice} from './sales-ai.js';
 import {extractPhone,detectCity,loadSession,saveSession,nextField,questions} from './telegram-sales-store.js';
-import {SITE,menu,contacts,send,telegramCall,notifyLead,leadActions} from './telegram-transport.js';
-import {alertManager,openHandoff,relayCustomerMessage} from './telegram-handoff.js';
+import {SITE,menu,contacts,send,telegramCall,notifyLead} from './telegram-transport.js';
+import {alertManager,closeHandoff,openHandoff,relayCustomerMessage} from './telegram-handoff.js';
+import {tryTelegramDelivery} from './telegram-delivery.js';
 const onlyDigits=s=>String(s||'').replace(/[^а-яa-z0-9]/gi,'').toLowerCase();
 const greeting='Здравствуйте! Я онлайн-помощник RS Service 26. Помогу с ремонтом, обслуживанием или подбором запчастей. При необходимости к диалогу подключится менеджер.\n\nЧто нужно сделать с автомобилем?';
 const emptyKeyboard={inline_keyboard:[]};
@@ -15,6 +16,9 @@ const managerKeyboard={inline_keyboard:[[{text:'Связаться с менед
 const startKeyboard={inline_keyboard:[...menu.inline_keyboard,...managerKeyboard.inline_keyboard]};
 const carRequest=/запис|замен|ремонт|диагност|масл|тормоз|детал|запчаст|стуч|завод|глох|скрип|провер|почин|ошиб|обслуж|подбор|артикул|vin|кондицион|фильтр|авто|машин|двигател|коробк|акпп|подвес|колес|шин|аккумулятор|рул|теч[её]т|(?:не|плохо) едет|не тянет/i;
 const possibleInjury=/(?:хребет|позвоночник|ше[яюи]|ребр[оа]|ног[ауи]|рук[ауи])|(?:не дышит|без сознания)/i;
+const bookingIntent=/записать|запишите|записаться|запись на|нужен ремонт|нужна диагностика/i;
+const partsIntent=/запчаст|артикул|подобрать деталь|найти деталь/i;
+const explicitCar=/(?<![\p{L}\d])([A-ZА-ЯЁ][\p{L}]+(?:[- ][A-ZА-ЯЁ][\p{L}]+)?\s+[A-ZА-ЯЁ0-9][\p{L}\d-]*(?:\s+[A-ZА-ЯЁ0-9][\p{L}\d-]*)?\s+(?:19[789]\d|20[0-4]\d))(?![\p{L}\d])/u;
 export async function customerUpdate(update){
  const message=update.message||update.callback_query?.message;
  const from=update.message?.from||update.callback_query?.from;
@@ -22,6 +26,8 @@ export async function customerUpdate(update){
  if(chat?.type!=='private'||String(chat.id)!==String(from?.id)||from?.is_bot)return;
  let session=await loadSession(chat.id);
  const callback=update.callback_query?.data||'';
+ const text=cleanText(update.message?.text,2000);
+ const command=text.split(/[\s@]/)[0].toLowerCase();
  async function deliverReply(text,markup){
   if(!session.handoffId||session.handoffMessageId||session.leadId)return send(chat.id,text,markup);
   if(session.lastCustomerReplyUpdate!==update.update_id){
@@ -38,6 +44,13 @@ export async function customerUpdate(update){
  }
  if(session.lastUpdate===update.update_id&&session.lastReply){
   return deliverReply(session.lastReply,session.lastMarkup||menu);
+ }
+ if(callback==='new'||callback==='c:cancel'||['/new','/reset'].includes(command)){
+  const previous=session;
+  session={};
+  await respond(greeting,startKeyboard);
+  await closeHandoff(previous);
+  return;
  }
  if(session.handoffOwner&&!callback.startsWith('c:submit:')){
   if(session.lastRelayedUpdate===update.update_id)return;
@@ -102,15 +115,17 @@ export async function customerUpdate(update){
   session.draftId=null;
   return respond(`Заявка ${lead.public_id||''} сохранена и передана менеджеру. Он свяжется с вами, чтобы согласовать цену и время.\n\nДополнения можно написать здесь. Для другого обращения нажмите «Начать новую заявку».`);
  }
- const text=cleanText(update.message?.text,2000);
- const command=text.split(/[\s@]/)[0].toLowerCase();
- if(callback==='new'||callback==='c:cancel'||['/new','/reset'].includes(command)){session={};return respond(greeting,startKeyboard);}
  if(command==='/faq'||/^\/start(?:@\w+)?\s+faq$/i.test(text))return respond('Частые вопросы',faqMenu);
  if(['/start','/menu','/help'].includes(command))return respond(greeting,startKeyboard);
  if(command==='/contacts')return respond(contacts);
  const wantsManager=callback==='c:manager'||/^(?:(?:позовите|соедините|свяжите)(?: меня)? (?:с )?(?:менеджер[аом]*|оператор[аом]*)|(?:хочу (?:поговорить|связаться) )?с (?:менеджером|оператором)|(?:нужен )?(?:менеджер|оператор)|связаться с менеджером)[.!?\s]*$/i.test(text);
  if(possibleInjury.test(text)&&!carRequest.test(text)){
   return respond('Если речь о травме человека и нужна срочная помощь, звоните 112. Если речь об автомобиле, напишите, что именно сломалось.',emptyKeyboard);
+ }
+ const commonAnswer=!extractPhone(text)?answerCommonQuestion(text):'';
+ if(commonAnswer&&!wantsManager&&(session.pending||session.leadId)){
+  const next=questions[session.pending];
+  return respond(next?commonAnswer+'\n\n'+next:commonAnswer,managerKeyboard);
  }
  if(session.leadId){
   if(!text)return respond('Напишите дополнение к заявке текстом.');
@@ -119,16 +134,18 @@ export async function customerUpdate(update){
   const lead=await getLead(session.leadId);if(!lead||String(lead.raw_payload?.telegram_chat_id)!==String(chat.id))throw new Error('Lead ownership mismatch');
   const followups=[...(lead.raw_payload?.telegram_followups||[]),{text,at:new Date().toISOString(),update_id:update.update_id}].slice(-20);
   const already=(lead.raw_payload?.telegram_followups||[]).some(m=>m.update_id===update.update_id);
-  if(!already){await updateLead(lead.id,{raw_payload:{...(lead.raw_payload||{}),telegram_followups:followups}});await send(process.env.TELEGRAM_CHAT_ID,`Дополнение к заявке ${lead.public_id||''}\n\n${text}`,leadActions(lead.id)).catch(()=>null);}
-  return respond('Дополнение сохранено к вашей заявке. Менеджер увидит его.');
+  if(!already)await updateLead(lead.id,{raw_payload:{...(lead.raw_payload||{}),telegram_followups:followups}});
+  const delivered=await tryTelegramDelivery(lead,'followup:'+update.update_id);
+  return respond(delivered?'Дополнение сохранено и отправлено менеджеру.':'Дополнение сохранено. Отправка менеджеру ожидает повтора.');
  }
- const commonAnswer=!session.pending&&!extractPhone(text)?answerCommonQuestion(text):'';
  if(commonAnswer&&!wantsManager){
   if(carRequest.test(text)&&/сколько (?:стоит|будет стоить)|стоимость|как .*записаться|в наличии|есть ли .*запчаст/i.test(text))openHandoff(session,text);
   return respond(commonAnswer,managerKeyboard);
  }
  const contact=update.message?.contact;
  if(contact&&String(contact.user_id)!==String(from.id))return respond('Отправьте свой номер телефона текстом или поделитесь собственным контактом.');
+ const car=explicitCar.exec(text)?.[1];
+ if(car)session.car=car;
  const input=wantsManager?'Клиент просит связаться с менеджером':text||(contact?'Мой номер телефона':'');
  if(!input)return respond('Расскажите текстом, какая услуга или запчасть нужна.',managerKeyboard);
  if(!session.pending&&!wantsManager&&!carRequest.test(text)){
@@ -139,8 +156,10 @@ export async function customerUpdate(update){
  const previousField=session.pending;
  session.phone=extractPhone(text)||(contact?normalizeRussianPhone(contact.phone_number):'')||session.phone||'';
  session.city=detectCity(text)||session.city||'';
- if(previousField==='car'&&!wantsManager&&text.length>=4&&!extractPhone(text)&&!detectCity(text))session.car=cleanText(text,180);
+ if(!car&&previousField==='car'&&!wantsManager&&text.length>=4&&!extractPhone(text)&&!detectCity(text))session.car=cleanText(text,180);
  const meaningful=text.replace(/(?:\+7|8|7)[\s(.-]*\d(?:[\s().-]*\d){9}(?!\d)/g,'').replace(/Ставрополь|Пятигорск/gi,'').trim();
+ if(bookingIntent.test(text))session.intent='booking';
+ else if(!session.intent&&partsIntent.test(text))session.intent='parts';
  if(wantsManager){session.managerRequested=true;session.hasNeed=true;}
  if(!['car','city','phone'].includes(previousField)&&carRequest.test(meaningful))session.hasNeed=true;
  if(previousField==='need'&&meaningful.length>4)session.hasNeed=true;
@@ -153,7 +172,7 @@ export async function customerUpdate(update){
   const quoted=cleanText(data.car,180);const transcript=onlyDigits(session.history.filter(m=>m.role==='user').map(m=>m.text).join(' '));
   if(quoted&&onlyDigits(quoted).length>=3&&transcript.includes(onlyDigits(quoted)))session.car=quoted;
   if(data.has_need===true)session.hasNeed=true;
-  if(['booking','parts','question'].includes(data.intent))session.intent=data.intent;
+  if(!session.intent&&['booking','parts','question'].includes(data.intent))session.intent=data.intent;
   if(services.some(s=>s.name===data.service))session.service=data.service;
  }
  if(session.hasNeed)openHandoff(session,wantsManager?input:session.history.find(message=>message.role==='user')?.text||input);

@@ -1,20 +1,11 @@
 import {getCabinetSessionFromRequest,isCabinetSessionCurrent} from '../../../../lib/cabinet-auth.js';
 import {createLead,dbReady,getCustomer,getCustomerVehicles,normalizePhone} from '../../../../lib/db.js';
 import {checkRateLimit,rateLimitResponse} from '../../../../lib/rate-limit.js';
+import {tryTelegramDelivery} from '../../../../lib/telegram-delivery.js';
 import {cleanText,publicError,readLimitedJson,validVin} from '../../../../lib/validation.js';
 
 function value(data,...keys){for(const key of keys){const v=data?.[key];if(v!==undefined&&v!==null&&String(v).trim()!=='')return String(v).trim()}return ''}
 function typeValue(type){const allowed={parts_order:'parts_order',service_booking:'service_booking',general_callback:'general_callback',cabinet_data_correction:'cabinet_data_correction',cabinet_vehicle_request:'cabinet_vehicle_request',cabinet_request:'cabinet_request'};return allowed[type]||'cabinet_request'}
-async function notifyTelegram(lead,type,name,phone,car,text,vin){
-  const token=process.env.TELEGRAM_BOT_TOKEN||process.env.BOT_TOKEN;
-  const chat=process.env.TELEGRAM_CHAT_ID||process.env.MANAGER_CHAT_ID;
-  if(!token||!chat)return {telegram:false,telegramError:null};
-  const number=lead?.public_id?` #${lead.public_id}`:'';
-  const message=[`Новая заявка RSService26${number}`,'','Источник: cabinet',`Тип: ${type}`,`Имя: ${name}`,`Телефон: ${phone}`,`Авто: ${car||'не указано'}`,vin?`VIN: ${vin}`:null,'',text].filter(Boolean).join('\n');
-  try{const tg=await fetch(`https://api.telegram.org/bot${token}/sendMessage`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:chat,text:message})});if(!tg.ok)return {telegram:false,telegramError:await tg.text().catch(()=>null)};return {telegram:true,telegramError:null}}
-  catch(e){return {telegram:false,telegramError:String(e?.message||e)}}
-}
-
 export async function POST(request){
   try{
     if(!dbReady())return Response.json({ok:false,error:'Supabase не настроен'},{status:500});
@@ -52,10 +43,10 @@ export async function POST(request){
     if(!text)return Response.json({ok:false,error:'Укажите текст заявки'},{status:400});
     if(!validVin(vin))return Response.json({ok:false,error:'VIN должен содержать 17 допустимых символов'},{status:400});
 
-    const raw={source:'cabinet',customer_id:customer.id,vehicle_id:vehicle?.id||null,contact_status:'confirmed_client',lead_status:'new_contact'};
+    const raw={source:'cabinet',telegram_delivery:'queue',customer_id:customer.id,vehicle_id:vehicle?.id||null,contact_status:'confirmed_client',lead_status:'new_contact'};
     const savedLead=await createLead({type,name,phone,car,text,vin,mileage:mileage?Number(mileage):null,customerId:customer.id,vehicleId:vehicle?.id||null,source:'cabinet',raw});
-    const tg=await notifyTelegram(savedLead,type,name,phone,car,text,vin);
-    return Response.json({ok:true,saved:true,telegram:tg.telegram,lead:{id:savedLead.id,public_id:savedLead.public_id}});
+    const telegram=await tryTelegramDelivery(savedLead,'lead');
+    return Response.json({ok:true,saved:true,telegram,lead:{id:savedLead.id,public_id:savedLead.public_id}});
   }catch(e){
     return publicError(e);
   }

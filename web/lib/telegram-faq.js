@@ -37,6 +37,9 @@ export function answerCommonQuestion(text) {
   if (/как (?:мне )?записаться|где записаться|как оформить запись|можно ли записаться онлайн/u.test(q)) return topics.booking.answer;
   if (/в наличии|есть ли .*запчаст|как .*подобрать|по vin|как .*проверить.*запчаст/u.test(q)) return topics.parts.answer;
   if (/сколько (?:стоит|будет стоить)|цен[ауы]|прайс|стоимость/u.test(q)) {
+    if (/коробк|акпп|мкпп|трансмисси|вариатор/u.test(q) && /масл/u.test(q)) {
+      return 'Стоимость замены масла в коробке зависит от модели автомобиля, типа коробки и объёма работ. Напишите марку, модель и год, чтобы менеджер уточнил цену.';
+    }
     const service = services.find(item => item.name === priceMatches.find(([pattern]) => pattern.test(q))?.[1]);
     if (service) return `${service.name} — ${service.price} по прайсу. Итоговую цену для вашего автомобиля подтвердит менеджер.\n${SITE}/services`;
     return topics.prices.answer;

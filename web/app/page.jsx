@@ -19,8 +19,8 @@ export default function Home(){
         </div>
         <div className="heroSpacer" aria-hidden="true"/>
         <form action="/availability" className="heroSearch">
-          <div className="searchTabs"><span className="active">Артикул</span><span>VIN</span><span>Название детали</span></div>
-          <div className="heroSearchRow"><input className="input" name="q" required placeholder="Введите артикул или точное название"/><button className="btn primary">Проверить наличие</button></div>
+          <div className="searchTabs"><span className="active">Артикул или название</span><Link href="/availability?mode=vin">Подбор по VIN</Link></div>
+          <div className="heroSearchRow"><input className="input" name="q" aria-label="Артикул или название детали" required placeholder="Введите артикул или точное название"/><button className="btn primary">Проверить наличие</button></div>
           <small>Если запрос общий, на следующем шаге можно уточнить автомобиль и нужную деталь.</small>
         </form>
       </div>
@@ -36,7 +36,7 @@ export default function Home(){
         <section className="homeSection"><div className="sectionHead"><div><h2>Популярные запчасти</h2><p className="muted">Цена и наличие подтверждаются перед заказом</p></div><Link className="textLink" href="/parts">Весь каталог →</Link></div><div className="featuredParts">{topParts.map(p=><article className="darkProduct" key={p.sku}><span className="stockBadge">В наличии</span><div className="productVisual"><Image src={p.image} alt={p.name} width={320} height={220} sizes="(max-width: 640px) 80vw, 260px"/></div><h3>{p.name}</h3><small>{p.sku}</small><p>{p.compatibility}</p><div className="productBottom"><b>{p.price}</b><span>{p.stock} шт.</span></div><Link className="btn primary" href={`/availability?q=${encodeURIComponent(p.sku)}`}>Уточнить наличие</Link></article>)}</div></section>
         <section className="bookingBanner"><div><h2>Запишитесь на сервис</h2><p>Выберите удобное время — менеджер подтвердит запись</p></div><Link className="btn primary" href="/booking">Записаться</Link></section>
       </div>
-      <aside className="homeAside"><section className="partsHelp"><span className="eyebrow">ПОДБОР БЕЗ ОШИБОК</span><h2>Не знаете <br/>артикул детали?</h2><p>Оставьте VIN и описание — менеджер проверит совместимость, наличие и стоимость.</p><Link className="btn" href="/contact">Помочь с подбором →</Link><div className="partsHelpNote">Оригинальные детали<br/>и проверенные аналоги</div></section></aside>
+      <aside className="homeAside"><section className="partsHelp"><span className="eyebrow">ПОДБОР БЕЗ ОШИБОК</span><h2>Не знаете <br/>артикул детали?</h2><p>Оставьте VIN и описание — менеджер проверит совместимость, наличие и стоимость.</p><Link className="btn" href="/availability?mode=vin">Помочь с подбором →</Link><div className="partsHelpNote">Оригинальные детали<br/>и проверенные аналоги</div></section></aside>
     </div>
 
     <section className="bottomCta"><div><b>Нужна запчасть или ремонт?</b><span>Оставьте заявку — менеджер ответит и подтвердит детали.</span></div><div><Link className="btn primary" href="/availability">Проверить запчасть</Link><Link className="btn glass" href="/booking">Записаться</Link></div></section>
