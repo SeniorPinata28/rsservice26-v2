@@ -1,5 +1,6 @@
 import {NextResponse} from 'next/server';
 import {CABINET_SESSION_COOKIE,verifyCabinetSessionTokenEdge} from './lib/cabinet-auth-edge.js';
+import {designPreview,previewResponse} from './lib/design-preview.js';
 import {contentSecurityPolicy} from './lib/content-security.js';
 
 function unauthorized(message='RSService26 admin access required'){
@@ -65,8 +66,10 @@ export async function middleware(request){
  const policy=contentSecurityPolicy(nonce);
  const headers=new Headers(request.headers);
  headers.set('Content-Security-Policy',policy);
- const response=await routeRequest(request,()=>NextResponse.next({request:{headers}}));
+ const preview=await previewResponse(request);
+ const response=preview||await routeRequest(request,()=>NextResponse.next({request:{headers}}));
  response.headers.set('Content-Security-Policy',policy);
+ if(designPreview)response.headers.set('X-Robots-Tag','noindex, nofollow');
  return response;
 }
 

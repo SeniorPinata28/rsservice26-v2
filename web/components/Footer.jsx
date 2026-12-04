@@ -1,3 +1,36 @@
-import Link from 'next/link'
+import Link from 'next/link';
 import ContactPhone from './ContactPhone';
-export default function Footer(){return <footer className="footer"><div className="footerInner"><img src="/brand/rs-chrome-logo.webp" alt="RS Service 26" width="1100" height="260"/><p>Мультибрендовый автосервис и запчасти в Ставрополе и Пятигорске</p><nav><Link href="/availability">Запчасти</Link><Link href="/services">Услуги и цены</Link><Link href="/booking">Запись на сервис</Link><Link href="/contact">Контакты</Link></nav><div className="footerPhones"><ContactPhone city="Ставрополь" phone="+79624537297" number="+7 (962) 453-72-97"><small>Ставрополь</small>+7 (962) 453-72-97</ContactPhone><ContactPhone city="Пятигорск" phone="+79340416060" number="+7 (934) 041-60-60"><small>Пятигорск</small>+7 (934) 041-60-60</ContactPhone></div></div><small>© 2026 RS Service 26</small></footer>}
+import {branches, contactHours} from '../lib/branch-contacts';
+
+export default function Footer() {
+  return <footer className="rsChromeFooter">
+    <div className="rsChromeFooterGrid">
+      <div className="rsChromeFooterIntro">
+        <Link className="rsChromeBrand" href="/">
+          <img src="/brand/rs-chrome-logo.webp" alt="RS Service 26, главная" width="1100" height="204"/>
+        </Link>
+        <p>Мультибрендовый автосервис и подбор запчастей</p>
+      </div>
+
+      <nav aria-label="Навигация в подвале" className="rsChromeFooterNav">
+        <Link href="/services">Услуги и цены</Link>
+        <Link href="/availability">Запчасти</Link>
+        <Link href="/booking">Записаться на сервис</Link>
+        <Link href="/contact">Контакты</Link>
+      </nav>
+
+      {branches.map(({city, address, number, digits}) => <div className="rsChromeFooterBranch" key={city}>
+        <strong>{city}</strong>
+        <a href={`https://yandex.ru/maps/?mode=routes&rtext=~${encodeURIComponent(city + ', ' + address)}&rtt=auto`}
+          target="_blank" rel="noopener noreferrer" aria-label={`Построить маршрут: ${city}, ${address}`}>
+          {address} <span aria-hidden="true">↗</span>
+        </a>
+        <ContactPhone className="rsChromeFooterPhone" phone={digits} number={number} city={city}/>
+      </div>)}
+    </div>
+    <div className="rsChromeFooterMeta">
+      <small>© 2026 RS Service 26</small>
+      <small>Часы работы: {contactHours}</small>
+    </div>
+  </footer>;
+}

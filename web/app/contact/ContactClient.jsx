@@ -44,12 +44,12 @@ export default function ContactClient() {
   }
 
   return <>
-    <section className="hero contactHero">
+    <section className="hero contactHero rs-interior-hero">
       <h1>Контакты автосервисов</h1>
       <p>Выберите филиал, чтобы позвонить, написать или построить маршрут.</p>
     </section>
     <section className="contactBranchGrid" aria-label="Филиалы RS Service 26">
-      {branches.map(({city, address, number, digits}) => <article className="card contactBranch" key={city}>
+      {branches.map(({city, address, number, digits}) => <article className="card contactBranch" key={city} id={digits}>
         <h2>{city}</h2>
         <p className="contactBranchAddress">{address}</p>
         <a className="contactBranchNumber" href={`tel:+${digits}`}>{number}</a>
@@ -59,6 +59,7 @@ export default function ContactClient() {
           <a className="btn" href={`https://t.me/+${digits}`} aria-label={`Telegram: ${city}`} target="_blank" rel="noopener noreferrer">Telegram</a>
           <a className="btn" href={`https://wa.me/${digits}`} aria-label={`WhatsApp: ${city}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>
         </div>
+        <a className="btn rs-secondary" href={'/booking?city='+encodeURIComponent(city)}>Записаться в филиал</a>
         <a className="contactRoute" href={`https://yandex.ru/maps/?mode=routes&rtext=~${encodeURIComponent(`${city}, ${address}`)}&rtt=auto`} aria-label={`Построить маршрут: ${city}`} target="_blank" rel="noopener noreferrer">Построить маршрут →</a>
       </article>)}
     </section>

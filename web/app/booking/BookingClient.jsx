@@ -3,7 +3,7 @@
 import {useState} from 'react';
 import {branches} from '../../lib/branch-contacts';
 
-export default function BookingClient(){
+export default function BookingClient({initialService,initialCity}){
  const [status,setStatus]=useState('idle');
  const [error,setError]=useState('');
 
@@ -28,11 +28,11 @@ export default function BookingClient(){
  }
 
  return <>
-  <section className="hero contactHero">
+  <section className="hero contactHero rs-interior-hero">
    <h1>Записаться на ремонт или диагностику</h1>
    <p>Менеджер подтвердит время, стоимость и необходимость запчастей.</p>
   </section>
-  <section className="section contactGrid">
+  <section className="section contactGrid rs-booking-grid">
    <aside className="card">
     <h2>Как проходит запись</h2>
     <p>Уточним симптомы и согласуем работы до визита.</p>
@@ -47,12 +47,12 @@ export default function BookingClient(){
     </div>:<form className="form contactQuestionForm" onSubmit={submit}>
      <label>Имя<input className="input" name="name" required autoComplete="name"/></label>
      <label>Телефон<input className="input" name="phone" type="tel" required autoComplete="tel"/></label>
-     <label><span id="booking-city-label">Филиал</span><select aria-labelledby="booking-city-label" className="input" name="city" required defaultValue="">
+     <label><span id="booking-city-label">Филиал</span><select aria-labelledby="booking-city-label" className="input" name="city" required defaultValue={initialCity}>
       <option value="" disabled>Выберите филиал</option>
       {branches.map(({city})=><option key={city}>{city}</option>)}
      </select></label>
      <label>Автомобиль<input className="input" name="car" required placeholder="Марка, модель, год и двигатель"/></label>
-     <label>Что нужно сделать?<input className="input" name="service" required/></label>
+     <label>Что нужно сделать?<input className="input" name="service" defaultValue={initialService} required/></label>
      <label>Желаемая дата и время<input className="input" name="date"/></label>
      <label>Комментарий<textarea className="input" name="comment"/></label>
      <button className="btn primary" disabled={status==='sending'}>{status==='sending'?'Отправляем…':'Отправить заявку на сервис'}</button>

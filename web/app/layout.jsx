@@ -2,6 +2,9 @@ import './globals.css'
 import './design-system.css'
 import './brand-refinement.css'
 import './contact-phone.css'
+import './experience-preview.css'
+import './navigation-preview.css'
+import {designPreview} from '../lib/design-preview.js'
 import {connection} from 'next/server'
 export const metadata={
   metadataBase:new URL('https://www.rsservice26.ru'),
@@ -15,5 +18,5 @@ export const metadata={
 }
 export default async function RootLayout({children}){
  await connection()
- return <html lang="ru"><body>{children}</body></html>
+ return <html lang="ru"><body>{designPreview&&<p className="rs-preview-note">Предпросмотр дизайна · формы демонстрационные</p>}{children}</body></html>
 }
