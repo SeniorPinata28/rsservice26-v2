@@ -1,3 +1,5 @@
+import {randomUUID} from 'node:crypto';
+
 const DB_URL=process.env.NEXT_PUBLIC_SUPABASE_URL;
 const DB_KEY=process.env.SUPABASE_SERVICE_ROLE_KEY;
 
@@ -20,9 +22,18 @@ export function normalizeContactStatus(status){return CONTACT_STATUSES.includes(
 export function normalizeLeadType(type){const map={part:'parts_order',installation:'installation_booking',service:'service_booking',question:'general_callback',selection:'parts_selection_request',contact:'general_callback',cabinet_data_correction:'cabinet_data_correction',cabinet_vehicle_request:'cabinet_vehicle_request',cabinet_request:'cabinet_request'};return map[type]||type||'general_callback'}
 export function getContactStatus(lead){return normalizeContactStatus(lead?.contact_status||lead?.raw_payload?.contact_status)}
 
-export async function createLead({type,name,phone,car,text,vin,mileage,customerId,vehicleId,source,raw}){
-  const now=new Date().toISOString();const publicId='RS-'+Date.now().toString().slice(-8);const contactStatus=normalizeContactStatus(raw?.contact_status);const rawPayload={...(raw||{}),contact_status:contactStatus,lead_status:'new_contact'};
+export async function createLead({type,name,phone,car,text,vin,mileage,customerId,vehicleId,source,raw,requestFingerprint,duplicateWindowSeconds=300}){
+  const now=new Date().toISOString();const publicId='RS-'+(requestFingerprint?randomUUID().replaceAll('-','').slice(0,16):Date.now().toString().slice(-8));const contactStatus=normalizeContactStatus(raw?.contact_status);const rawPayload={...(raw||{}),contact_status:contactStatus,lead_status:'new_contact'};
   const base={public_id:publicId,created_at:now,type:normalizeLeadType(type),status:'new_contact',contact_status:contactStatus,source:source||raw?.source||'site',customer_id:customerId||null,vehicle_id:vehicleId||null,name:name||null,phone:normalizePhone(phone)||null,car_text:car||null,vin:vin||null,mileage:mileage||null,request_text:text||null,raw_payload:rawPayload};
+  if(requestFingerprint){
+    const result=await db('rpc/save_website_lead',{method:'POST',body:{
+      submission:base,
+      fingerprint:requestFingerprint,
+      window_seconds:duplicateWindowSeconds,
+    }});
+    if(!result.ok)throw new Error('Website lead insert failed: '+result.status);
+    return result.data?.[0]||null;
+  }
   let created=await db('leads',{method:'POST',headers:{Prefer:'return=representation'},body:[base]});
   if(!created.ok){const fallback={...base};delete fallback.contact_status;created=await db('leads',{method:'POST',headers:{Prefer:'return=representation'},body:[fallback]})}
   if(!created.ok)throw new Error('Supabase leads insert failed: '+JSON.stringify(created.error||created.data||created.status));

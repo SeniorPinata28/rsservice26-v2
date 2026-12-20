@@ -21,7 +21,7 @@ function notification(lead,job){
 }
 
 export async function getTelegramDelivery(leadId){
- const result=await db('telegram_delivery_queue?lead_id=eq.'+encodeURIComponent(leadId)+'&select=event_key,attempts,next_attempt_at,sent_at');
+ const result=await db('telegram_delivery_queue?lead_id=eq.'+encodeURIComponent(leadId)+'&select=event_key,attempts,next_attempt_at,sent_at,telegram_message_id');
  if(!result.ok)throw new Error('Telegram delivery status unavailable');
  return result.data||[];
 }
@@ -36,19 +36,22 @@ export async function deliverQueuedTelegram({lead,eventKey,now=false}={}){
   const target=lead||await getLead(job.lead_id);
   if(!target)return false;
   const chat=process.env.TELEGRAM_CHAT_ID||process.env.MANAGER_CHAT_ID;
-  let sent=false;
+  let messageId=null;
   if(chat){
-   try{await send(chat,notification(target,job),leadActions(target.id));sent=true;}
+   try{
+    const receipt=await send(chat,notification(target,job),leadActions(target.id));
+    if(Number.isSafeInteger(receipt?.message_id)&&receipt.message_id>0)messageId=receipt.message_id;
+   }
    catch{console.error('Queued Telegram notification failed');}
   }
   const time=new Date();
   const next=new Date(+time+60000*Math.min(60,2**Math.min(job.attempts-1,6)));
   const update=await db('telegram_delivery_queue?lead_id=eq.'+job.lead_id
    +'&event_key=eq.'+encodeURIComponent(job.event_key)+'&locked_at=eq.'+encodeURIComponent(job.locked_at),{
-   method:'PATCH',body:sent?{locked_at:null,sent_at:time.toISOString()}:{locked_at:null,next_attempt_at:next.toISOString()},
+   method:'PATCH',body:messageId?{locked_at:null,sent_at:time.toISOString(),telegram_message_id:messageId}:{locked_at:null,next_attempt_at:next.toISOString()},
   });
   if(!update.ok)throw new Error('Telegram delivery acknowledgement unavailable');
-  return sent;
+  return Boolean(messageId);
  }));
 }
 

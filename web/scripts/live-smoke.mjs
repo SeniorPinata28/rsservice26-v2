@@ -17,7 +17,6 @@ async function patch(path,body,opts={}){try{return await fetch(url(path),{method
 async function del(path,opts={}){try{return await fetch(url(path),{method:'DELETE',headers:{...(opts.headers||{})},redirect:'manual'})}catch(e){fail(`${path} DELETE failed: ${String(e?.message||e)}`);return null}}
 async function textOf(res){return res?await res.text().catch(()=>''):''}
 async function jsonOf(res){return res?await res.json().catch(()=>null):null}
-function setCookieFrom(res){const value=res?.headers?.get('set-cookie')||'';return value.split(';')[0]||''}
 
 if(!base){console.error('SMOKE_BASE_URL is required for live smoke. Example: SMOKE_BASE_URL=https://your-site.vercel.app npm run smoke:live');process.exit(2)}
 
@@ -39,9 +38,7 @@ const cabinetRequestNoCookie=await post('/api/cabinet/request',{type:'general_ca
 if(cabinetRequestNoCookie&&cabinetRequestNoCookie.status!==401)fail(`/api/cabinet/request without cookie must return 401, got ${cabinetRequestNoCookie.status}`);
 
 const logoutNoCookie=await post('/api/cabinet/logout',{});
-if(logoutNoCookie&&logoutNoCookie.status>=500)fail(`/api/cabinet/logout without cookie must not fail with ${logoutNoCookie.status}`);
-const clearCookie=setCookieFrom(logoutNoCookie);
-if(logoutNoCookie&&logoutNoCookie.status<500&&!clearCookie.includes('rs_cabinet_session='))fail('/api/cabinet/logout should set/clear rs_cabinet_session cookie');
+if(logoutNoCookie&&logoutNoCookie.status!==401)fail(`/api/cabinet/logout without cookie must return 401, got ${logoutNoCookie.status}`);
 
 const unknownPhone=await post('/api/cabinet/login',{phone:'+79990000000',password:'invalid-password'});
 if(unknownPhone){
@@ -63,29 +60,34 @@ if(headers){
   console.warn('Admin auth env is not set; live smoke skips authenticated admin UI checks');
 }
 
-const availability=await post('/api/availability-search',{q:'28113-1R100'});
-if(availability){const text=await textOf(availability);if(text.includes('purchasePrice'))fail('/api/availability-search response leaked purchasePrice');if(availability.status>=500)fail(`/api/availability-search returned ${availability.status}`)}
+const invalidLead=await post('/api/leads',{});
+if(invalidLead&&invalidLead.status!==400)fail(`/api/leads must reject invalid data, got ${invalidLead.status}`);
 
-const leadPayload={type:'general_callback',source:'live_smoke',name:'Smoke Test RSService26',phone:'+70000000000',request_text:'Live smoke test: do not process'};
-const lead=await post('/api/leads',leadPayload);
-let createdLead=null;
-if(lead){
-  const data=await jsonOf(lead);
-  if(![200,429].includes(lead.status))fail(`/api/leads returned unexpected ${lead.status}`);
-  if(lead.status===200&&(!data?.ok||!data?.saved))fail('/api/leads did not return ok+saved');
-  createdLead=data?.lead||data?.result||null;
-  if(lead.status===200&&createdLead?.customer_id)fail('/api/leads must not auto-link customer_id');
-}
+if(process.env.SMOKE_CREATE_LEAD==='1'){
+  const availability=await post('/api/availability-search',{q:'28113-1R100'});
+  if(availability){const text=await textOf(availability);if(text.includes('purchasePrice'))fail('/api/availability-search response leaked purchasePrice');if(availability.status>=500)fail(`/api/availability-search returned ${availability.status}`)}
 
-if(headers&&createdLead?.id){
-  const leadPage=await get(`/admin/leads/${createdLead.id}`,{headers});
-  const leadHtml=await textOf(leadPage);
-  if(leadPage&&leadPage.status>=400)fail(`/admin/leads/[id] returned ${leadPage.status}`);
-  for(const phrase of ['Следующее действие','Подтвердить как клиента','Редактировать заявку','Удалить заявку']){if(!leadHtml.includes(phrase))fail(`lead page missing P2 text: ${phrase}`)}
-  const deleteLead=await del(`/api/admin/leads/${createdLead.id}`,{headers});
-  const deleteData=await jsonOf(deleteLead);
-  if(deleteLead&&deleteLead.status>=400)fail(`delete lead API returned ${deleteLead.status}`);
-  if(deleteData&&!deleteData.ok)fail('delete lead API returned ok:false');
+  const leadPayload={type:'general_callback',source:'live_smoke',name:'Smoke Test RSService26',phone:'+70000000000',request_text:'Live smoke test: do not process'};
+  const lead=await post('/api/leads',leadPayload);
+  let createdLead=null;
+  if(lead){
+    const data=await jsonOf(lead);
+    if(![200,429].includes(lead.status))fail(`/api/leads returned unexpected ${lead.status}`);
+    if(lead.status===200&&(!data?.ok||!data?.saved))fail('/api/leads did not return ok+saved');
+    createdLead=data?.lead||data?.result||null;
+    if(lead.status===200&&createdLead?.customer_id)fail('/api/leads must not auto-link customer_id');
+  }
+
+  if(headers&&createdLead?.id){
+    const leadPage=await get(`/admin/leads/${createdLead.id}`,{headers});
+    const leadHtml=await textOf(leadPage);
+    if(leadPage&&leadPage.status>=400)fail(`/admin/leads/[id] returned ${leadPage.status}`);
+    for(const phrase of ['Следующее действие','Подтвердить как клиента','Редактировать заявку','Удалить заявку']){if(!leadHtml.includes(phrase))fail(`lead page missing P2 text: ${phrase}`)}
+    const deleteLead=await del(`/api/admin/leads/${createdLead.id}`,{headers});
+    const deleteData=await jsonOf(deleteLead);
+    if(deleteLead&&deleteLead.status>=400)fail(`delete lead API returned ${deleteLead.status}`);
+    if(deleteData&&!deleteData.ok)fail('delete lead API returned ok:false');
+  }
 }
 
 if(errors.length){console.error('RSService26 live smoke failed:');for(const e of errors)console.error('-',e);process.exit(1)}

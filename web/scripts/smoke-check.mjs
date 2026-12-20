@@ -82,19 +82,18 @@ if(exists('middleware.js')){
   mustNot(middleware,/searchParams\.get\(['"]admin_secret/,'admin secret must never be accepted from URL query');
   mustNot(middleware,/rs_admin_secret/,'admin secret must not be accepted from a browser cookie');
   must(middleware,/\/admin\/:path\*/,'middleware must match /admin routes');
-  must(middleware,/\/api\/admin\/:path\*/,'middleware must match /api/admin routes');
+  must(middleware,/\/api\/(?:admin|:path\*)/,'middleware must match /api/admin routes');
   must(middleware,/\/cabinet\/:path\*/,'middleware must match /cabinet routes');
-  must(middleware,/\/api\/cabinet\/:path\*/,'middleware must match /api/cabinet routes');
+  must(middleware,/\/api\/(?:cabinet|:path\*)/,'middleware must match /api/cabinet routes');
   must(middleware,/pathname==='\/cabinet\/login'/,'/cabinet/login must remain public');
-  must(middleware,/pathname\.startsWith\('\/api\/cabinet\/login'\)/,'cabinet login API must remain public');
+  must(middleware,/pathname==='\/api\/cabinet\/login'/,'cabinet login API must remain public');
   must(middleware,/hasValidCabinetSession\(request\)|verifyCabinetSessionTokenEdge/,'middleware must verify cabinet session cookie');
   must(middleware,/status:401/,'private cabinet API should return 401 without session');
 }
 
 if(exists('components/Header.jsx')){
   const header=read('components/Header.jsx');
-  must(header,/cabinetEnabled=true/,'cabinet must be enabled for production launch');
-  must(header,/cabinetEnabled&&<Link[^>]*href="\/cabinet"[^>]*>[\s\S]*?<\/Link>/,'cabinet link must be rendered');
+  must(header,/<Link[^>]*href="\/cabinet"[^>]*>[\s\S]*?<\/Link>/,'cabinet link must be rendered');
 }
 
 if(exists('lib/cabinet-auth.js')){

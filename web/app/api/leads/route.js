@@ -1,4 +1,5 @@
-import {createLead,dbReady,normalizePhone} from '../../../lib/db.js';
+import {createHash} from 'node:crypto';
+import {createLead,dbReady} from '../../../lib/db.js';
 import {tryTelegramDelivery} from '../../../lib/telegram-delivery.js';
 import {branches} from '../../../lib/branch-contacts.js';
 import {checkRateLimit,rateLimitResponse} from '../../../lib/rate-limit.js';
@@ -7,7 +8,7 @@ import {cleanText,normalizeRussianPhone,publicError,readLimitedJson,validVin} fr
 export async function GET(){return Response.json({ok:false,error:'Method not allowed'},{status:405})}
 
 function value(data,...keys){for(const key of keys){const v=data?.[key];if(v!==undefined&&v!==null&&String(v).trim()!=='')return String(v).trim()}return ''}
-function duplicateKey({phone,type,text,vin}){return [phone,type,vin||'',String(text||'').slice(0,220)].join('|')}
+
 
 export async function POST(request){
   try{
@@ -24,16 +25,9 @@ export async function POST(request){
     if(!name||!phone||!text){return Response.json({ok:false,error:'Проверьте имя, российский номер телефона и текст заявки'},{status:400})}
     if(!validVin(vin))return Response.json({ok:false,error:'VIN должен содержать 17 допустимых символов'},{status:400});
 
-    const duplicateLimit=await checkRateLimit({
-      request,
-      scope:'lead_duplicate',
-      phone,
-      customKey:duplicateKey({phone,type,text:city?city+' '+text:text,vin}),
-      windowSeconds:Number(process.env.LEAD_DUPLICATE_WINDOW_SECONDS||300),
-      limit:1,
-      failClosed:true
-    });
-    if(!duplicateLimit.ok)return rateLimitResponse(duplicateLimit,'Такая заявка уже отправлена. Менеджер свяжется с вами. Повторно отправлять не нужно.');
+    const requestFingerprint=createHash('sha256')
+      .update(JSON.stringify([phone,type,city,car,vin,text]))
+      .digest('hex');
 
     const limit=await checkRateLimit({
       request,
@@ -56,7 +50,13 @@ export async function POST(request){
       comment:cleanText(data.comment,1000)
     };
     let savedLead=null;
-    try{savedLead=await createLead({type,name,phone,car,text,vin,mileage,customerId:null,vehicleId:null,source,raw})}
+    const duplicateWindowSeconds=Number(process.env.LEAD_DUPLICATE_WINDOW_SECONDS)||300;
+    try{
+      savedLead=await createLead({
+        type,name,phone,car,text,vin,mileage,customerId:null,vehicleId:null,source,raw,
+        requestFingerprint,duplicateWindowSeconds,
+      });
+    }
     catch(e){return publicError(e)}
     if(!savedLead){return Response.json({ok:false,error:'Заявка не сохранена в Supabase'},{status:500})}
 

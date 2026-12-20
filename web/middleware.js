@@ -24,16 +24,19 @@ function isAllowedBySecret(request){
 function hasAdminGuardConfigured(){return Boolean(process.env.ADMIN_BASIC_AUTH||process.env.ADMIN_SECRET)}
 async function hasValidCabinetSession(request){return Boolean(await verifyCabinetSessionTokenEdge(request.cookies.get(CABINET_SESSION_COOKIE)?.value||''))}
 function cabinetRedirect(request){
- const query=new URLSearchParams({next:request.nextUrl.pathname});
- return new NextResponse(null,{status:307,headers:{Location:'/cabinet/login?'+query}});
+ const loginUrl=request.nextUrl.clone();
+ loginUrl.pathname='/cabinet/login';
+ loginUrl.search='';
+ loginUrl.searchParams.set('next',request.nextUrl.pathname);
+ return NextResponse.redirect(loginUrl);
 }
 
 async function routeRequest(request,forward){
   const pathname=request.nextUrl.pathname;
-  const isAdminSurface=pathname==='/admin'||pathname.startsWith('/admin/')||pathname.startsWith('/api/admin/');
-  const isCabinetLogin=pathname==='/cabinet/login'||pathname.startsWith('/api/cabinet/login');
+  const isAdminSurface=pathname==='/admin'||pathname.startsWith('/admin/')||pathname==='/api/admin'||pathname.startsWith('/api/admin/');
+  const isCabinetLogin=pathname==='/cabinet/login'||pathname==='/api/cabinet/login';
   const isCabinetPage=pathname==='/cabinet'||pathname.startsWith('/cabinet/');
-  const isPrivateCabinetApi=pathname.startsWith('/api/cabinet/')&&!isCabinetLogin;
+  const isPrivateCabinetApi=(pathname==='/api/cabinet'||pathname.startsWith('/api/cabinet/'))&&!isCabinetLogin;
 
   if(isAdminSurface){
     if(!hasAdminGuardConfigured()){
